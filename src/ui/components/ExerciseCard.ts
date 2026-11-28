@@ -4,6 +4,7 @@ import { addPlannedSet, addSet, cycleReps, isComplete, removePlannedSet, resetSe
 import { h, svg, type Child } from "../dom";
 import { schemeText } from "../format";
 import { ICONS } from "../icons";
+import { CIRCLE_SHATTER, CIRCLE_RIM_WIDTH } from "./circleShatter";
 import { makeSortable, moveItem, onHold, swipeToDelete } from "./gestures";
 import { confirmDelete } from "./layout";
 import { numberInput } from "./forms";
@@ -36,8 +37,7 @@ export const COUNTDOWN_MS = 3000;
 /** Lets him run through the line and cheer before the card folds away. */
 export const CHEER_MS = 1000;
 const FOLD_MS = 220;
-/** Long, so a set isn't reset by a hold meant as a tap; the number erases over the same time. */
-export const RESET_HOLD_MS = 3000;
+export const RESET_HOLD_MS = 2000;
 const FLIP_MS = 260;
 /** The old title rolls down and away. The next title comes over the top. */
 const FLIP_OUT = "perspective(400px) translateY(60%) rotateX(-90deg)";
@@ -146,18 +146,35 @@ export class ExerciseCard {
     const circles = logged.sets.map((set) => {
       const prev = h("span", { className: "set-prev" });
       const previousSet = host.previous(logged, set);
-      const circle = h("button", { type: "button", className: "circle", title: "Tap to log reps; tap again for one rep less; hold to reset" });
+      const face = h("span", { className: "circle-face" });
+      const shatter = svg(CIRCLE_SHATTER);
+      const circle = h(
+        "button",
+        { type: "button", className: "circle", title: "Tap to log reps; tap again for one rep less; hold to reset" },
+        face,
+        shatter,
+      );
+      circle.style.setProperty("--circle-rim-width", `${CIRCLE_RIM_WIDTH}px`);
       const paint = (): void => {
-        circle.replaceChildren(h("span", { className: "circle-reps" }, set.reps));
+        face.textContent = String(set.reps);
         circle.className = `circle ${set.done ? repsClass(set) : "todo"}`;
+        shatter.setAttribute("class", "circle-shatter");
         circle.ariaPressed = String(set.done);
         this.paintHint(prev, set, previousSet);
       };
       onHold(circle, () => {
+        const status = set.done ? repsClass(set) : undefined;
         resetSet(set);
         paint();
+        if (status) {
+          shatter.setAttribute("class", `circle-shatter ${status}`);
+          circle.classList.add("shattering");
+        }
         this.changed(false);
       }, RESET_HOLD_MS);
+      shatter.addEventListener("animationend", (e) => {
+        if (e.target === shatter) circle.classList.remove("shattering");
+      });
       circle.addEventListener("click", () => {
         const wasDone = set.done;
         cycleReps(set);

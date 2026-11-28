@@ -73,23 +73,34 @@ export function swipeToDelete(row: HTMLLIElement, onDelete: () => void, label = 
 /**
  * Runs `action` when the element is pressed and held for `ms` without moving.
  * The `holding` class and `--hold-ms` let CSS animate the progress during the press.
- * Register this before the click listener to swallow long presses, even when the user lets go before the action.
+ * Register this before the click listener to swallow drags and long presses, even when the action does not run.
  * Touch tooltips skip elements marked with `data-hold`, since holding them does something else.
  */
 export function onHold(el: HTMLElement, action: () => void, ms = HOLD_MS): void {
   let timer: number | undefined;
+  let pointerId: number | undefined;
   let downAt = 0;
-  let pressMs = 0;
+  let moved = false;
+  let suppressClick = false;
   let startX = 0;
   let startY = 0;
   const cancel = (): void => {
     window.clearTimeout(timer);
+    timer = undefined;
     el.classList.remove("holding");
+  };
+  const cancelMove = (): void => {
+    moved = true;
+    cancel();
   };
   el.dataset.hold = "";
   el.style.setProperty("--hold-ms", `${ms}ms`);
   el.addEventListener("pointerdown", (e) => {
+    if (!e.isPrimary || e.button !== 0 || timer !== undefined) return;
+    pointerId = e.pointerId;
     downAt = Date.now();
+    moved = false;
+    suppressClick = false;
     startX = e.clientX;
     startY = e.clientY;
     el.classList.add("holding");
@@ -98,18 +109,33 @@ export function onHold(el: HTMLElement, action: () => void, ms = HOLD_MS): void 
       action();
     }, ms);
   });
-  el.addEventListener("pointermove", (e) => Math.hypot(e.clientX - startX, e.clientY - startY) > MOVE_THRESHOLD && cancel());
-  el.addEventListener("pointerup", () => {
-    pressMs = Date.now() - downAt;
+  el.addEventListener("pointermove", (e) => {
+    if (e.pointerId !== pointerId || timer === undefined) return;
+    // Touch capture sends movement here even when the pointer is outside the element.
+    if (
+      Math.hypot(e.clientX - startX, e.clientY - startY) > MOVE_THRESHOLD ||
+      !el.contains(el.ownerDocument.elementFromPoint(e.clientX, e.clientY))
+    ) cancelMove();
+  });
+  el.addEventListener("pointerup", (e) => {
+    if (e.pointerId !== pointerId) return;
+    pointerId = undefined;
+    suppressClick = moved || Date.now() - downAt >= HOLD_MS;
     cancel();
   });
-  el.addEventListener("pointercancel", cancel);
+  el.addEventListener("pointerleave", (e) => {
+    if (e.pointerId === pointerId) cancelMove();
+  });
+  el.addEventListener("pointercancel", (e) => {
+    if (e.pointerId !== pointerId) return;
+    pointerId = undefined;
+    cancel();
+  });
   el.addEventListener("contextmenu", (e) => e.preventDefault());
   // Measured at release rather than here, so a keyboard click (no press) always goes through.
   el.addEventListener("click", (e) => {
-    const long = pressMs >= HOLD_MS;
-    pressMs = 0;
-    if (long) e.stopImmediatePropagation();
+    if (suppressClick) e.stopImmediatePropagation();
+    suppressClick = false;
   });
 }
 

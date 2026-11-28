@@ -39,11 +39,41 @@ export class SetCircleSteps {
 
   /** The browser sends the click after the pointer is released. */
   press(duration: number, expectedReps: number | null, move = 0): void {
-    this.circle.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true }));
+    this.circle.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true, isPrimary: true }));
     if (move) this.circle.dispatchEvent(new PointerEvent("pointermove", { bubbles: true, clientX: move }));
     vi.advanceTimersByTime(duration);
-    this.circle.dispatchEvent(new PointerEvent("pointerup", { bubbles: true }));
-    this.circle.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+    this.release();
+    this.expectReps(expectedReps);
+  }
+
+  holdToReset(previousReps: number): void {
+    this.circle.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true, isPrimary: true }));
+    vi.advanceTimersByTime(1999);
+    this.expectReps(previousReps);
+    vi.advanceTimersByTime(1);
+    this.expectReps(null);
+    this.release();
+    this.expectReps(null);
+  }
+
+  leaveWhileHolding(expectedReps: number): void {
+    this.circle.dispatchEvent(new PointerEvent("pointerdown", { pointerType: "mouse", isPrimary: true }));
+    vi.advanceTimersByTime(1000);
+    this.circle.dispatchEvent(new PointerEvent("pointerleave", { pointerType: "mouse" }));
+    vi.advanceTimersByTime(2000);
+    this.expectReps(expectedReps);
+  }
+
+  overlapTouches(expectedReps: number): void {
+    const first = { pointerType: "touch", pointerId: 1, isPrimary: true };
+    const second = { pointerType: "touch", pointerId: 2 };
+    this.circle.dispatchEvent(new PointerEvent("pointerdown", first));
+    vi.advanceTimersByTime(100);
+    this.circle.dispatchEvent(new PointerEvent("pointerdown", second));
+    vi.advanceTimersByTime(800);
+    this.circle.dispatchEvent(new PointerEvent("pointerup", first));
+    this.circle.dispatchEvent(new PointerEvent("pointerup", second));
+    vi.advanceTimersByTime(2000);
     this.expectReps(expectedReps);
   }
 
@@ -61,6 +91,11 @@ export class SetCircleSteps {
 
   expectOpen(open: boolean): void {
     expect(this.card.open, "whether the exercise card is open").toBe(open);
+  }
+
+  private release(): void {
+    this.circle.dispatchEvent(new PointerEvent("pointerup", { bubbles: true }));
+    this.circle.dispatchEvent(new MouseEvent("click", { bubbles: true }));
   }
 
   private expectReps(reps: number | null): void {

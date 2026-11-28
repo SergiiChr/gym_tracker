@@ -27,17 +27,17 @@ describe("set circle taps and holds", () => {
     new SetCircleSteps().press(500, 5);
   });
 
-  it("resets a logged set after a full hold, without the release counting as a tap", () => {
+  it("resets a logged set after two seconds, without the release counting as a tap", () => {
     const circle = new SetCircleSteps();
     circle.tap(5);
     circle.tap(4);
-    circle.press(3600, null);
+    circle.holdToReset(4);
   });
 
   it("leaves the set as it was when the hold is let go early", () => {
     const circle = new SetCircleSteps();
     circle.tap(5);
-    circle.press(1500, 5);
+    circle.press(1999, 5);
   });
 
   it("does nothing on a hold over a set not logged yet", () => {
@@ -48,6 +48,24 @@ describe("set circle taps and holds", () => {
     const circle = new SetCircleSteps();
     circle.tap(5);
     circle.press(3600, 5, 20);
+  });
+
+  it("keeps the logged reps when a short drag ends inside the circle", () => {
+    const circle = new SetCircleSteps();
+    circle.tap(5);
+    circle.press(120, 5, 12);
+  });
+
+  it("cancels the hold when the mouse leaves the circle", () => {
+    const circle = new SetCircleSteps();
+    circle.tap(5);
+    circle.leaveWhileHolding(5);
+  });
+
+  it("keeps the set logged when two overlapping touches are both released early", () => {
+    const circle = new SetCircleSteps();
+    circle.tap(5);
+    circle.overlapTouches(5);
   });
 
   it("takes taps normally right after a hold", () => {

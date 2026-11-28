@@ -17,7 +17,7 @@ export function h<K extends keyof HTMLElementTagNameMap>(
   return el;
 }
 
-/** Parses a trusted static SVG string, used only for the constants in icons.ts. */
+/** Parses trusted static SVG markup into an element. */
 export function svg(markup: string): Element {
   const template = document.createElement("template");
   template.innerHTML = markup.trim();
