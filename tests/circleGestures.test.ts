@@ -62,6 +62,12 @@ describe("set circle taps and holds", () => {
     circle.leaveWhileHolding(5);
   });
 
+  it("keeps the set logged when two overlapping touches are both released early", () => {
+    const circle = new SetCircleSteps();
+    circle.tap(5);
+    circle.overlapTouches(5);
+  });
+
   it("takes taps normally right after a hold", () => {
     const circle = new SetCircleSteps();
     circle.tap(5);

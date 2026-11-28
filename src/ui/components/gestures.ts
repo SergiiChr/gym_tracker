@@ -78,6 +78,7 @@ export function swipeToDelete(row: HTMLLIElement, onDelete: () => void, label = 
  */
 export function onHold(el: HTMLElement, action: () => void, ms = HOLD_MS): void {
   let timer: number | undefined;
+  let pointerId: number | undefined;
   let downAt = 0;
   let moved = false;
   let suppressClick = false;
@@ -85,6 +86,7 @@ export function onHold(el: HTMLElement, action: () => void, ms = HOLD_MS): void 
   let startY = 0;
   const cancel = (): void => {
     window.clearTimeout(timer);
+    timer = undefined;
     el.classList.remove("holding");
   };
   const cancelMove = (): void => {
@@ -94,6 +96,8 @@ export function onHold(el: HTMLElement, action: () => void, ms = HOLD_MS): void 
   el.dataset.hold = "";
   el.style.setProperty("--hold-ms", `${ms}ms`);
   el.addEventListener("pointerdown", (e) => {
+    if (!e.isPrimary || e.button !== 0 || timer !== undefined) return;
+    pointerId = e.pointerId;
     downAt = Date.now();
     moved = false;
     suppressClick = false;
@@ -106,14 +110,27 @@ export function onHold(el: HTMLElement, action: () => void, ms = HOLD_MS): void 
     }, ms);
   });
   el.addEventListener("pointermove", (e) => {
-    if (Math.hypot(e.clientX - startX, e.clientY - startY) > MOVE_THRESHOLD) cancelMove();
+    if (e.pointerId !== pointerId || timer === undefined) return;
+    // Touch capture sends movement here even when the pointer is outside the element.
+    if (
+      Math.hypot(e.clientX - startX, e.clientY - startY) > MOVE_THRESHOLD ||
+      !el.contains(el.ownerDocument.elementFromPoint(e.clientX, e.clientY))
+    ) cancelMove();
   });
-  el.addEventListener("pointerup", () => {
+  el.addEventListener("pointerup", (e) => {
+    if (e.pointerId !== pointerId) return;
+    pointerId = undefined;
     suppressClick = moved || Date.now() - downAt >= HOLD_MS;
     cancel();
   });
-  el.addEventListener("pointerleave", cancelMove);
-  el.addEventListener("pointercancel", cancel);
+  el.addEventListener("pointerleave", (e) => {
+    if (e.pointerId === pointerId) cancelMove();
+  });
+  el.addEventListener("pointercancel", (e) => {
+    if (e.pointerId !== pointerId) return;
+    pointerId = undefined;
+    cancel();
+  });
   el.addEventListener("contextmenu", (e) => e.preventDefault());
   // Measured at release rather than here, so a keyboard click (no press) always goes through.
   el.addEventListener("click", (e) => {

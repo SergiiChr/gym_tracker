@@ -658,7 +658,7 @@ select.field-input {
 }
 
 .circle-face,
-.circle-pop {
+.circle-shatter {
   position: absolute;
   inset: 0;
   pointer-events: none;
@@ -677,12 +677,12 @@ select.field-input {
   z-index: 1;
 }
 
-.circle.holding:not(.todo) :is(.circle-face, .circle-pop) {
+.circle.holding:not(.todo) :is(.circle-face, .circle-shatter) {
   transform: scale(var(--circle-hold-scale));
   transition: transform var(--hold-ms) cubic-bezier(0.24, 0.4, 0.57, 0.9);
 }
 
-.circle-pop {
+.circle-shatter {
   width: 100%;
   height: 100%;
   overflow: visible;
@@ -699,7 +699,7 @@ select.field-input {
   stroke-dashoffset: 1;
 }
 
-:is(.circle, .circle-pop).partial .circle-crack {
+:is(.circle, .circle-shatter).partial .circle-crack {
   stroke: var(--circle-set-color);
 }
 
@@ -713,26 +713,26 @@ select.field-input {
   100% { opacity: 1; stroke-dashoffset: 0; }
 }
 
-.circle.popping {
+.circle.shattering {
   --circle-impact-ms: 55ms;
   --circle-flight-ms: 420ms;
   z-index: 1;
   overflow: visible;
 }
 
-.circle.popping .circle-face {
+.circle.shattering .circle-face {
   transition: none;
   animation: circle-settle var(--circle-flight-ms) ease-out var(--circle-impact-ms) both;
 }
 
 /* Keep the cracked silhouette for the first beat, then let the pieces carry on as the reset face settles. */
-.circle.popping .circle-pop {
+.circle.shattering .circle-shatter {
   transform: scale(var(--circle-hold-scale));
   transition: none;
-  animation: circle-pop var(--circle-flight-ms) ease-in var(--circle-impact-ms) both;
+  animation: circle-shatter var(--circle-flight-ms) ease-in var(--circle-impact-ms) both;
 }
 
-.circle.popping .circle-crack {
+.circle.shattering .circle-crack {
   animation: circle-impact var(--circle-impact-ms) step-end;
 }
 
@@ -749,15 +749,15 @@ select.field-input {
   stroke: var(--circle-set-color);
 }
 
-.circle-pop.partial .circle-shard-fill {
+.circle-shatter.partial .circle-shard-fill {
   display: none;
 }
 
-.circle-pop.partial .circle-shard-rim {
+.circle-shatter.partial .circle-shard-rim {
   display: inline;
 }
 
-.circle.popping .circle-shard {
+.circle.shattering .circle-shard {
   visibility: visible;
   animation: circle-shard var(--circle-flight-ms) linear var(--circle-impact-ms) both;
 }
@@ -767,7 +767,7 @@ select.field-input {
   to { opacity: 0; stroke-dashoffset: 0; }
 }
 
-@keyframes circle-pop {
+@keyframes circle-shatter {
   0%, 45% { opacity: 1; }
   100% { opacity: 0; }
 }
@@ -793,37 +793,37 @@ select.field-input {
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .circle.holding:not(.todo) :is(.circle-face, .circle-pop) {
+  .circle.holding:not(.todo) :is(.circle-face, .circle-shatter) {
     transform: none;
     transition: none;
   }
 
   .circle.holding:not(.todo) .circle-crack,
-  .circle.popping .circle-crack,
-  .circle.popping .circle-shard {
+  .circle.shattering .circle-crack,
+  .circle.shattering .circle-shard {
     visibility: hidden;
     animation: none;
   }
 
-  .circle.popping .circle-face {
+  .circle.shattering .circle-face {
     animation: none;
   }
 
-  .circle.popping {
+  .circle.shattering {
     --circle-impact-ms: 0ms;
     --circle-flight-ms: 0.01s;
   }
 }
 
-:is(.circle, .circle-pop).done {
+:is(.circle, .circle-shatter).done {
   --circle-set-color: var(--green);
 }
 
-:is(.circle, .circle-pop).short {
+:is(.circle, .circle-shatter).short {
   --circle-set-color: var(--yellow);
 }
 
-:is(.circle, .circle-pop).partial {
+:is(.circle, .circle-shatter).partial {
   --circle-set-color: var(--red);
 }
 

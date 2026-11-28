@@ -34,6 +34,6 @@ const shards = CRACKS.map(({ points, flight: [x, y, turn] }, i) => {
     + `<path class="circle-shard-rim" stroke-width="${CIRCLE_RIM_WIDTH}" d="${rim}"/></g>`;
 });
 
-export const CIRCLE_POP =
-  `<svg class="circle-pop" viewBox="0 0 ${RADIUS * 2} ${RADIUS * 2}" aria-hidden="true">` +
+export const CIRCLE_SHATTER =
+  `<svg class="circle-shatter" viewBox="0 0 ${RADIUS * 2} ${RADIUS * 2}" aria-hidden="true">` +
   shards.join("") + cracks.join("") + "</svg>";

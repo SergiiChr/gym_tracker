@@ -4,7 +4,7 @@ import { addPlannedSet, addSet, cycleReps, isComplete, removePlannedSet, resetSe
 import { h, svg, type Child } from "../dom";
 import { schemeText } from "../format";
 import { ICONS } from "../icons";
-import { CIRCLE_POP, CIRCLE_RIM_WIDTH } from "./circlePop";
+import { CIRCLE_SHATTER, CIRCLE_RIM_WIDTH } from "./circleShatter";
 import { makeSortable, moveItem, onHold, swipeToDelete } from "./gestures";
 import { confirmDelete } from "./layout";
 import { numberInput } from "./forms";
@@ -147,18 +147,18 @@ export class ExerciseCard {
       const prev = h("span", { className: "set-prev" });
       const previousSet = host.previous(logged, set);
       const face = h("span", { className: "circle-face" });
-      const pop = svg(CIRCLE_POP);
+      const shatter = svg(CIRCLE_SHATTER);
       const circle = h(
         "button",
         { type: "button", className: "circle", title: "Tap to log reps; tap again for one rep less; hold to reset" },
         face,
-        pop,
+        shatter,
       );
       circle.style.setProperty("--circle-rim-width", `${CIRCLE_RIM_WIDTH}px`);
       const paint = (): void => {
         face.textContent = String(set.reps);
         circle.className = `circle ${set.done ? repsClass(set) : "todo"}`;
-        pop.setAttribute("class", "circle-pop");
+        shatter.setAttribute("class", "circle-shatter");
         circle.ariaPressed = String(set.done);
         this.paintHint(prev, set, previousSet);
       };
@@ -167,13 +167,13 @@ export class ExerciseCard {
         resetSet(set);
         paint();
         if (status) {
-          pop.setAttribute("class", `circle-pop ${status}`);
-          circle.classList.add("popping");
+          shatter.setAttribute("class", `circle-shatter ${status}`);
+          circle.classList.add("shattering");
         }
         this.changed(false);
       }, RESET_HOLD_MS);
-      pop.addEventListener("animationend", (e) => {
-        if (e.target === pop) circle.classList.remove("popping");
+      shatter.addEventListener("animationend", (e) => {
+        if (e.target === shatter) circle.classList.remove("shattering");
       });
       circle.addEventListener("click", () => {
         const wasDone = set.done;
