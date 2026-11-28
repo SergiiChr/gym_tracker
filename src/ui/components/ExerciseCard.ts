@@ -4,6 +4,7 @@ import { addPlannedSet, addSet, cycleReps, isComplete, removePlannedSet, resetSe
 import { h, svg, type Child } from "../dom";
 import { schemeText } from "../format";
 import { ICONS } from "../icons";
+import { CIRCLE_POP } from "./circlePop";
 import { makeSortable, moveItem, onHold, swipeToDelete } from "./gestures";
 import { confirmDelete } from "./layout";
 import { numberInput } from "./forms";
@@ -144,21 +145,31 @@ export class ExerciseCard {
     const { logged, host } = this;
     const circles = logged.sets.map((set) => {
       const prev = h("span", { className: "set-prev" });
-      const circle = h("button", { type: "button", className: "circle", title: "Tap to log reps; tap again for one rep less; hold to reset" });
+      const reps = h("span");
+      const pop = svg(CIRCLE_POP);
+      const circle = h(
+        "button",
+        { type: "button", className: "circle", title: "Tap to log reps; tap again for one rep less; hold to reset" },
+        reps,
+        pop,
+      );
       const paint = (): void => {
-        circle.textContent = String(set.reps);
+        reps.textContent = String(set.reps);
         circle.className = `circle ${set.done ? repsClass(set) : "todo"}`;
         this.paintHint(prev, set);
       };
       onHold(circle, () => {
-        const wasDone = set.done;
+        const color = set.done ? getComputedStyle(circle).getPropertyValue("--circle-set-color") : "";
         resetSet(set);
         paint();
-        if (wasDone) circle.classList.add("popping");
+        if (color) {
+          circle.style.setProperty("--circle-shard-color", color);
+          circle.classList.add("popping");
+        }
         this.changed(false);
       }, RESET_HOLD_MS);
-      circle.addEventListener("animationend", (e) => {
-        if (e.animationName === "circle-pop") circle.classList.remove("popping");
+      pop.addEventListener("animationend", (e) => {
+        if (e.target === pop) circle.classList.remove("popping");
       });
       circle.addEventListener("click", () => {
         const wasDone = set.done;

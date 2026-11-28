@@ -82,7 +82,7 @@ describe("set circle taps and holds", () => {
   it("leaves the set as it was when the hold is let go early", () => {
     const { circle, set } = setup();
     tap(circle);
-    press(circle, RESET_MS / 2);
+    press(circle, RESET_MS - 1);
     expect(state(set)).toBe("5");
   });
 

@@ -664,25 +664,71 @@ select.field-input {
   transition: transform var(--hold-ms) linear;
 }
 
+.circle-pop {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+  pointer-events: none;
+}
+
+.circle-crack {
+  opacity: 0;
+  fill: none;
+  stroke: var(--cell);
+  stroke-width: 1.25;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  stroke-dasharray: 1;
+  stroke-dashoffset: 1;
+}
+
+.circle.partial .circle-crack {
+  stroke: var(--circle-set-color);
+}
+
+.circle.holding:not(.todo) .circle-crack {
+  animation: circle-crack calc(var(--hold-ms) * 0.38) ease-out calc(var(--hold-ms) * 0.62) both;
+}
+
+@keyframes circle-crack {
+  10% { opacity: 1; }
+  100% { opacity: 1; stroke-dashoffset: 0; }
+}
+
 .circle.popping {
+  --circle-pop-ms: 460ms;
   z-index: 1;
+  overflow: visible;
   transform: none;
   transition: none;
 }
 
-.circle.popping::after {
-  content: "";
-  position: absolute;
-  inset: 0;
-  border: 2px solid var(--muted);
-  border-radius: inherit;
-  pointer-events: none;
-  animation: circle-pop 0.22s ease-out;
+.circle.popping .circle-pop {
+  transform: scale(var(--circle-hold-scale));
+  animation: circle-pop var(--circle-pop-ms) ease-in both;
+}
+
+.circle-shard {
+  visibility: hidden;
+  fill: var(--circle-shard-color);
+  transform-box: fill-box;
+  transform-origin: center;
+}
+
+.circle.popping .circle-shard {
+  visibility: visible;
+  animation: circle-shard var(--circle-pop-ms) cubic-bezier(0.16, 0.75, 0.31, 1) both;
 }
 
 @keyframes circle-pop {
-  from { transform: scale(var(--circle-hold-scale)); }
-  to { transform: scale(1.68); opacity: 0; }
+  0%, 35% { opacity: 1; }
+  100% { opacity: 0; }
+}
+
+@keyframes circle-shard {
+  to { transform: translate(var(--shard-x), var(--shard-y)) rotate(var(--shard-turn)) scale(0.36); }
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -691,25 +737,34 @@ select.field-input {
     transition: none;
   }
 
-  .circle.popping::after {
-    animation-duration: 0.01s;
+  .circle.holding:not(.todo) .circle-crack,
+  .circle.popping .circle-shard {
+    visibility: hidden;
+    animation: none;
+  }
+
+  .circle.popping {
+    --circle-pop-ms: 0.01s;
   }
 }
 
 .circle.done {
-  background: var(--green);
+  --circle-set-color: var(--green);
+  background: var(--circle-set-color);
   color: #fff;
 }
 
 .circle.short {
-  background: var(--yellow);
+  --circle-set-color: var(--yellow);
+  background: var(--circle-set-color);
   color: #000;
 }
 
 .circle.partial {
+  --circle-set-color: var(--red);
   background: transparent;
-  box-shadow: inset 0 0 0 3px var(--red);
-  color: var(--red);
+  box-shadow: inset 0 0 0 3px var(--circle-set-color);
+  color: var(--circle-set-color);
 }
 
 .set-prev {
