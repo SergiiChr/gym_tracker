@@ -1,5 +1,5 @@
 import { MINIMAL_BACKUP } from "../../model/backupExample";
-import { addPresets, emptyData } from "../../model/presets";
+import { addPresets, defaultSettings, emptyData } from "../../model/presets";
 import { log } from "../../services/log";
 import type { App } from "../App";
 import { GoogleDrivePanel } from "../components/googleDrivePanel";
@@ -7,6 +7,7 @@ import { confirmDialog } from "../components/popups";
 import { deleteButton, page, toast } from "../components/layout";
 import { actionRow, group } from "../components/list";
 import { downloadFile, h } from "../dom";
+import { LOGGING_STYLE_LABELS } from "../format";
 import { ICONS } from "../icons";
 import type { Screen } from "../Router";
 
@@ -16,7 +17,7 @@ export class BackupScreen implements Screen {
   constructor(private readonly app: App) {}
 
   render(): HTMLElement {
-    const unit = this.app.store.data.settings.unit;
+    const defaultUnit = defaultSettings().unit;
     this.drivePanel = new GoogleDrivePanel(this.app.drive);
     return page(
       "Backup & restore",
@@ -44,10 +45,11 @@ export class BackupScreen implements Screen {
                 "ul",
                 {},
                 h("li", {}, "A JSON file, like the one Export produces."),
-                h("li", {}, "Exercises need an id and a name; plan days list slots of exercise ids in order. A slot with several ids is an exercise group."),
-                h("li", {}, `Plan "mode": "fixed" is Same weight, "perSet" is Weight per set.`),
-                h("li", {}, `Weights are in ${unit}. A scheme for one mode is copied to the other.`),
-                h("li", {}, "Settings, history and other fields are optional and get defaults."),
+                h("li", {}, "Plan days list slots of exercise IDs in order. A slot with several IDs is an exercise group."),
+                h("li", {}, `Plan "mode": "fixed" is ${LOGGING_STYLE_LABELS.fixed}, "perSet" is ${LOGGING_STYLE_LABELS.perSet}.`),
+                h("li", {}, `Weights use the unit in the backup, or ${defaultUnit} if none is set.`),
+                h("li", {}, "Sets for one logging style are copied to the other if its sets are omitted."),
+                h("li", {}, "Settings, history, and the active workout can be omitted."),
               ),
               h("pre", { className: "code" }, MINIMAL_BACKUP),
             ),
@@ -56,7 +58,7 @@ export class BackupScreen implements Screen {
         ],
       ),
       group("Data", [
-        actionRow("Add preset plans", "Add the 5×5 A/B and HIT 4-day split plans with their exercises", () => {
+        actionRow("Add preset plans", "Add the built-in plans and their exercises", () => {
           addPresets(this.app.store.data);
           this.app.store.save();
           toast("Presets added");
@@ -91,7 +93,14 @@ export class BackupScreen implements Screen {
     input.addEventListener("change", async () => {
       const file = input.files?.[0];
       if (!file) return;
-      const json = await file.text();
+      let json: string;
+      try {
+        json = await file.text();
+      } catch (error) {
+        log.error("Couldn't read backup file", error);
+        toast("Couldn't read the backup file. Nothing was changed.");
+        return;
+      }
       confirmDialog({
         title: "Replace all data?",
         message: "Current plans, exercises, history and settings are replaced with this backup.",
@@ -100,12 +109,13 @@ export class BackupScreen implements Screen {
         onConfirm: () => {
           try {
             this.app.store.importJson(json);
-            this.app.commit();
-            toast("Backup imported");
           } catch (error) {
             log.error("Backup import failed", error);
             toast("This file is not a gym tracker backup. Nothing was changed.");
+            return;
           }
+          this.app.router.render();
+          toast("Backup imported");
         },
       });
     });

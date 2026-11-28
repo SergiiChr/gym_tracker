@@ -1,7 +1,7 @@
 import {
   driveData, mergeDriveData, sameData, type DriveData, type SyncConflict, type SyncSide,
 } from "../model/driveMerge";
-import { migrate, withDefaults } from "../model/migrate";
+import { readBackupValue } from "../model/backup";
 import type { AppData } from "../model/types";
 import { convertData } from "../model/units";
 import { DRIVE_REQUEST_TIMEOUT_MS, DriveRequestError, GoogleDrive, stringIds, type DriveBackup } from "./GoogleDrive";
@@ -63,7 +63,8 @@ export class GoogleDriveSync {
     private readonly canApply: () => boolean,
     private readonly onApply: () => void,
   ) {
-    this.checkpoint = this.loadCheckpoint();
+    // If saved data couldn't be read in full, missing local records aren't intentional deletions.
+    this.checkpoint = store.unread === null ? this.loadCheckpoint() : undefined;
     store.onSave(() => {
       if (!this.applying) this.schedule();
     });
@@ -216,7 +217,7 @@ export class GoogleDriveSync {
       if (known) return known;
       const item = catalog.get(id);
       if (!item) throw new Error("Google Drive backup was missing.");
-      const data = readDriveData(await drive.downloadBackup(item));
+      const data = readDriveData(JSON.parse(await drive.downloadBackup(item)));
       snapshots.set(id, data);
       return data;
     };
@@ -346,8 +347,8 @@ export class GoogleDriveSync {
       const raw = this.storage.getItem(CHECKPOINT_KEY);
       if (!raw) return undefined;
       const value = JSON.parse(raw) as Checkpoint;
-      if (typeof value.id !== "string" || !stringIds(value.roots) || !value.roots.length) return undefined;
-      return { ...value, data: validateDriveData(value.data) };
+      if (typeof value?.id !== "string" || !stringIds(value.roots) || !value.roots.length) return undefined;
+      return { ...value, data: readDriveData(value.data) };
     } catch (error) {
       log.warn("Couldn't read the last Google Drive sync", error);
       return undefined;
@@ -381,36 +382,25 @@ function ancestors(id: string, catalog: ReadonlyMap<string, DriveBackup>): Set<s
   return known;
 }
 
-function readDriveData(json: string): DriveData {
-  return validateDriveData(JSON.parse(json) as AppData);
-}
-
-function validateDriveData(raw: AppData): DriveData {
-  if (!raw || !Number.isInteger(raw.version) || raw.version < 1 || !Array.isArray(raw.plans)
-    || !Array.isArray(raw.exercises) || !Array.isArray(raw.history)
-    || (raw.settings?.unit !== "kg" && raw.settings?.unit !== "lbs")) {
+function readDriveData(value: unknown): DriveData {
+  const raw = value as Partial<AppData> | null;
+  // Drive backups must include their history and weight unit even though manual backups can leave them out.
+  if (!Array.isArray(raw?.history) || raw.settings?.unit == null) {
     throw new Error("Invalid Google Drive backup.");
   }
-  const data = withDefaults(migrate({ ...raw, activeWorkout: null }));
-  if (!validEntries(data.plans, (plan) => typeof plan.name === "string" && Array.isArray(plan.days)
-    && validEntries(plan.days, (day) => typeof day.name === "string" && Array.isArray(day.slots)
-      && day.slots.every((slot) => Array.isArray(slot) && slot.every((id) => typeof id === "string"))))
-    || !validEntries(data.exercises, (exercise) => typeof exercise.name === "string"
-      && Object.values(exercise.schemes).every((sets) => Array.isArray(sets)
-        && sets.every((set) => set && Number.isFinite(set.reps) && Number.isFinite(set.weight))))
-    || !validEntries(data.history, (workout) => Number.isFinite(workout.startedAt)
-      && Array.isArray(workout.exercises) && workout.exercises.every((exercise) => exercise
-        && Array.isArray(exercise.sets) && exercise.sets.every((set) => set && Number.isFinite(set.weight))))) {
-    throw new Error("Invalid Google Drive backup.");
+  const data = readBackupValue({ ...raw, activeWorkout: null });
+  if (!hasUniqueIds(data.plans) || data.plans.some(({ days }) => !hasUniqueIds(days))
+    || !hasUniqueIds(data.exercises) || !hasUniqueIds(data.history)) {
+    throw new Error("Missing or duplicate IDs in the Google Drive backup.");
   }
   return driveData(data);
 }
 
-function validEntries<T extends { id: string }>(entries: T[], valid: (entry: T) => boolean): boolean {
+function hasUniqueIds(entries: ReadonlyArray<{ id: string }>): boolean {
   const ids = new Set<string>();
-  return entries.every((entry) => {
-    if (!entry || typeof entry.id !== "string" || !entry.id || ids.has(entry.id) || !valid(entry)) return false;
-    ids.add(entry.id);
+  return entries.every(({ id }) => {
+    if (!id || ids.has(id)) return false;
+    ids.add(id);
     return true;
   });
 }

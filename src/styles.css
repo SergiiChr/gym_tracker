@@ -663,9 +663,9 @@ select.field-input {
 }
 
 /*
- * Holding a logged set resets it; its number erases top to bottom until then.
- * A transition rather than an animation, so letting go early draws the number back from where it got to, at the same speed.
- * Both ends are insets: from no clip-path it would jump halfway instead of easing.
+ * Holding a logged set erases the number from top to bottom before resetting it.
+ * A transition lets the number return from its current position at the same speed when released early.
+ * Both ends use insets so the number eases into view.
  */
 .circle-reps {
   display: inline-block;
@@ -1079,10 +1079,6 @@ select.field-input {
 .rest-timer.done {
   background: var(--green);
   color: #fff;
-}
-
-.hidden {
-  display: none;
 }
 
 .toast {

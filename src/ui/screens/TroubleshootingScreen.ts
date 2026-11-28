@@ -1,14 +1,16 @@
 import { log } from "../../services/log";
+import type { App } from "../App";
 import { page } from "../components/layout";
 import { actionRow, group } from "../components/list";
-import { downloadFile } from "../dom";
+import { clearErrorLog, exportErrorLog } from "../errorLog";
 import { ICONS } from "../icons";
-import type { Router, Screen } from "../Router";
+import type { Screen } from "../Router";
 
 export class TroubleshootingScreen implements Screen {
-  constructor(private readonly router: Router) {}
+  constructor(private readonly app: App) {}
 
   render(): HTMLElement {
+    const { store, router } = this.app;
     return page(
       "Troubleshooting",
       { back: "/settings" },
@@ -18,22 +20,18 @@ export class TroubleshootingScreen implements Screen {
           actionRow(
             "Export error log",
             "Download recent errors and warnings as a text file",
-            exportLog,
+            () => exportErrorLog(store),
             ICONS.download,
           ),
           actionRow("Clear error log", "Delete all logged errors and warnings", () => {
-            log.clear();
-            this.router.render();
+            clearErrorLog(store);
+            router.render();
           }, ICONS.trash),
         ],
-        `${log.size} ${log.size === 1 ? "entry" : "entries"} logged. Attach the file when reporting a problem.`,
+        `${log.size} ${log.size === 1 ? "entry" : "entries"} logged. `
+          + (store.unreadCopy() === null ? "" : "The log keeps a copy of unreadable saved data until it is cleared. ")
+          + "Attach the file when reporting a problem.",
       ),
     );
   }
-}
-
-function exportLog(): void {
-  const now = new Date().toISOString();
-  const header = `Gym tracker error log, exported ${now}\n${navigator.userAgent}\n\n`;
-  downloadFile(`gym-tracker-log-${now.slice(0, 10)}.txt`, header + (log.text() || "No errors logged."), "text/plain");
 }

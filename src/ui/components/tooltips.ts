@@ -3,7 +3,8 @@ import { toast } from "./layout";
 
 /**
  * Desktop gets tooltips from the native `title` attribute on hover.
- * On touch screens, holding any element with a `title` shows it as a toast instead, unless holding it already does something (`data-hold`).
+ * Holding an element with a title shows its tooltip on touch screens.
+ * Elements with `data-hold` have their own action and are skipped.
  */
 export function installTouchTooltips(): void {
   let timer: number | undefined;

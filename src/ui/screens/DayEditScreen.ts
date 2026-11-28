@@ -11,12 +11,24 @@ import { schemeText } from "../format";
 import { ICONS } from "../icons";
 import type { Screen } from "../Router";
 
+/** Lists a plan day's exercises and groups. Groups with no exercises left are hidden, and removed on leaving. */
 export class DayEditScreen implements Screen {
   constructor(
     private readonly app: App,
     private readonly planId: string,
     private readonly dayId: string,
   ) {}
+
+  /** Removes the day's groups whose exercises are all gone, such as ones left empty by a backup. */
+  dispose(): void {
+    const { store } = this.app;
+    const day = store.plan(this.planId)?.days.find((d) => d.id === this.dayId);
+    if (!day) return;
+    const slots = day.slots.filter((slot) => slot.some((id) => store.exercise(id)));
+    if (slots.length === day.slots.length) return;
+    day.slots = slots;
+    store.save();
+  }
 
   render(): HTMLElement {
     const { store, router } = this.app;

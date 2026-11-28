@@ -147,9 +147,10 @@ export function openBackup(local: AppData | undefined, initialOnline?: AppData) 
       click("Sync now");
       await waitFor(next);
     },
-    reload(fresh = false): void {
+    reload(fresh = false, savedData?: string): void {
       drive.disconnect();
       if (fresh) storage = new MemoryStorage();
+      if (savedData !== undefined) storage.setItem("gym-tracker", savedData);
       store = new Store(storage);
       drive = new GoogleDriveSync("simulated-client-id", store, storage, () => true, () => router.render());
       app = new App(store, router, drive);

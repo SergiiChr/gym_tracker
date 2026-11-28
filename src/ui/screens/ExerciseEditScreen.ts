@@ -8,12 +8,12 @@ import { confirmDelete, deleteButton, emptyState, page } from "../components/lay
 import { actionRow, group } from "../components/list";
 import { stepper, weightInput } from "../components/stepper";
 import { h } from "../dom";
-import { MODE_LABELS } from "../format";
+import { LOGGING_STYLE_OPTIONS, LOGGING_STYLE_LABELS } from "../format";
 import type { Screen } from "../Router";
 
 /**
- * Used for both new and existing exercises; new ones are created with defaults before opening.
- * Shows the sets for one logging style; `modePath` adds a switch between styles (omitted when opened from a plan day).
+ * Shows the sets for one logging style.
+ * A `modePath` allows switching styles when the screen was opened outside of a plan day.
  */
 export class ExerciseEditScreen implements Screen {
   constructor(
@@ -65,9 +65,15 @@ export class ExerciseEditScreen implements Screen {
 
     const { modePath } = this;
     if (modePath) {
-      const modes = (Object.keys(MODE_LABELS) as PlanMode[]).map((value) => ({ value, label: MODE_LABELS[value] }));
       groups.push(
-        group("Logging style", [segmentedRow(modes, this.mode, (mode) => this.app.router.go(modePath(mode)), "Each logging style keeps its own sets and weights")]),
+        group("Logging style", [
+          segmentedRow(
+            LOGGING_STYLE_OPTIONS,
+            this.mode,
+            (mode) => this.app.router.go(modePath(mode)),
+            "Each logging style keeps its own sets and weights",
+          ),
+        ]),
       );
     }
     if (fixed && !exercise.bodyweight) {
@@ -126,7 +132,7 @@ export class ExerciseEditScreen implements Screen {
       sets.push(last ? { ...last } : { reps: settings.defaultReps, weight: 0 });
       this.app.commit();
     });
-    const footer = `Used by "${MODE_LABELS[this.mode]}" plans. Weights update after each finished workout.`;
+    const footer = `Used by "${LOGGING_STYLE_LABELS[this.mode]}" plans. Weights update after each finished workout.`;
     groups.push(group("Sets", [head, ...rows, add], footer));
     return groups;
   }
@@ -173,7 +179,7 @@ export class ExerciseEditScreen implements Screen {
           }
           commit();
         },
-        `Reps go up within a range before the weight does. Set for the "${MODE_LABELS[this.mode]}" logging style only`,
+        `Reps go up within a range before the weight does. Set for the "${LOGGING_STYLE_LABELS[this.mode]}" logging style only`,
       ),
     );
     if (double) {

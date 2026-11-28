@@ -41,6 +41,21 @@ describe("Backup & restore with Google Drive", () => {
     expect(backup.online().history.map(({ id }) => id)).toEqual(["offline-workout"]);
   });
 
+  it("recovers an unreadable local workout from Drive without deleting the Drive copy", async () => {
+    const data = cloudData();
+    const workout = workoutLog("finished-workout", 10);
+    data.history = [workout];
+    const backup = openBackup(data, data);
+    await backup.connect();
+
+    const damaged = { ...data, history: [{ ...workout, startedAt: "unreadable" }] };
+    backup.reload(false, JSON.stringify(damaged));
+    await backup.connect();
+
+    expect(backup.online().history.map(({ id }) => id)).toEqual(["finished-workout"]);
+    expect((await backup.exported()).history.map(({ id }) => id)).toEqual(["finished-workout"]);
+  });
+
   it("pulls and combines finished workouts without uploading an unfinished workout", async () => {
     const online = cloudData();
     online.history = [workoutLog("online-workout", 20)];
