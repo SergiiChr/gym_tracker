@@ -50,6 +50,12 @@ describe("set circle taps and holds", () => {
     circle.press(3600, 5, 20);
   });
 
+  it("keeps the logged reps when a short drag ends inside the circle", () => {
+    const circle = new SetCircleSteps();
+    circle.tap(5);
+    circle.press(120, 5, 12);
+  });
+
   it("cancels the hold when the mouse leaves the circle", () => {
     const circle = new SetCircleSteps();
     circle.tap(5);

@@ -4,7 +4,7 @@ import { addPlannedSet, addSet, cycleReps, isComplete, removePlannedSet, resetSe
 import { h, svg, type Child } from "../dom";
 import { schemeText } from "../format";
 import { ICONS } from "../icons";
-import { CIRCLE_POP } from "./circlePop";
+import { CIRCLE_POP, CIRCLE_RIM_WIDTH } from "./circlePop";
 import { makeSortable, moveItem, onHold, swipeToDelete } from "./gestures";
 import { confirmDelete } from "./layout";
 import { numberInput } from "./forms";
@@ -154,6 +154,7 @@ export class ExerciseCard {
         face,
         pop,
       );
+      circle.style.setProperty("--circle-rim-width", `${CIRCLE_RIM_WIDTH}px`);
       const paint = (): void => {
         face.textContent = String(set.reps);
         circle.className = `circle ${set.done ? repsClass(set) : "todo"}`;

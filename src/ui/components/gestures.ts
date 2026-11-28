@@ -73,23 +73,30 @@ export function swipeToDelete(row: HTMLLIElement, onDelete: () => void, label = 
 /**
  * Runs `action` when the element is pressed and held for `ms` without moving.
  * The `holding` class and `--hold-ms` let CSS animate the progress during the press.
- * Register this before the click listener to swallow long presses, even when the user lets go before the action.
+ * Register this before the click listener to swallow drags and long presses, even when the action does not run.
  * Touch tooltips skip elements marked with `data-hold`, since holding them does something else.
  */
 export function onHold(el: HTMLElement, action: () => void, ms = HOLD_MS): void {
   let timer: number | undefined;
   let downAt = 0;
-  let pressMs = 0;
+  let moved = false;
+  let suppressClick = false;
   let startX = 0;
   let startY = 0;
   const cancel = (): void => {
     window.clearTimeout(timer);
     el.classList.remove("holding");
   };
+  const cancelMove = (): void => {
+    moved = true;
+    cancel();
+  };
   el.dataset.hold = "";
   el.style.setProperty("--hold-ms", `${ms}ms`);
   el.addEventListener("pointerdown", (e) => {
     downAt = Date.now();
+    moved = false;
+    suppressClick = false;
     startX = e.clientX;
     startY = e.clientY;
     el.classList.add("holding");
@@ -98,19 +105,20 @@ export function onHold(el: HTMLElement, action: () => void, ms = HOLD_MS): void 
       action();
     }, ms);
   });
-  el.addEventListener("pointermove", (e) => Math.hypot(e.clientX - startX, e.clientY - startY) > MOVE_THRESHOLD && cancel());
+  el.addEventListener("pointermove", (e) => {
+    if (Math.hypot(e.clientX - startX, e.clientY - startY) > MOVE_THRESHOLD) cancelMove();
+  });
   el.addEventListener("pointerup", () => {
-    pressMs = Date.now() - downAt;
+    suppressClick = moved || Date.now() - downAt >= HOLD_MS;
     cancel();
   });
-  el.addEventListener("pointerleave", cancel);
+  el.addEventListener("pointerleave", cancelMove);
   el.addEventListener("pointercancel", cancel);
   el.addEventListener("contextmenu", (e) => e.preventDefault());
   // Measured at release rather than here, so a keyboard click (no press) always goes through.
   el.addEventListener("click", (e) => {
-    const long = pressMs >= HOLD_MS;
-    pressMs = 0;
-    if (long) e.stopImmediatePropagation();
+    if (suppressClick) e.stopImmediatePropagation();
+    suppressClick = false;
   });
 }
 
