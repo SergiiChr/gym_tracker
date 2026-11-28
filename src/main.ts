@@ -1,4 +1,5 @@
 import "./styles.css";
+import { DRIVE_POLL_MS, GoogleDriveSync } from "./services/GoogleDriveSync";
 import { log } from "./services/log";
 import { browserStorage, Store } from "./services/Store";
 import { App } from "./ui/App";
@@ -17,6 +18,7 @@ import { PlanEditScreen } from "./ui/screens/PlanEditScreen";
 import { PlansScreen } from "./ui/screens/PlansScreen";
 import { SettingsScreen } from "./ui/screens/SettingsScreen";
 import { StartScreen } from "./ui/screens/StartScreen";
+import { TroubleshootingScreen } from "./ui/screens/TroubleshootingScreen";
 import { WorkoutScreen } from "./ui/screens/WorkoutScreen";
 
 // Installed first, so errors while loading data or drawing the first screen are caught too.
@@ -24,7 +26,29 @@ window.addEventListener("error", (e) => log.error(`Uncaught error on ${location.
 window.addEventListener("unhandledrejection", (e) => log.error(`Unhandled rejection on ${location.hash || "#/"}`, e.reason));
 
 const router = new Router(document.getElementById("app")!);
-const app = new App(new Store(browserStorage()), router);
+const storage = browserStorage();
+const store = new Store(storage);
+const driveClientId = import.meta.env.VITE_GOOGLE_DRIVE_CLIENT_ID?.trim();
+const drive = driveClientId && location.origin !== "null"
+  ? new GoogleDriveSync(driveClientId, store, storage, canApplyDriveData, () => router.render())
+  : undefined;
+const app = new App(store, router, drive);
+
+function canApplyDriveData(): boolean {
+  const path = location.hash.slice(1) || "/";
+  return ["/", "/settings/backup", "/history", "/plans", "/exercises"].includes(path)
+    && !document.querySelector("dialog[open]");
+}
+
+if (drive) {
+  const syncVisible = (): void => {
+    if (!document.hidden && navigator.onLine) void drive.sync();
+  };
+  window.addEventListener("hashchange", syncVisible);
+  window.addEventListener("online", syncVisible);
+  document.addEventListener("visibilitychange", syncVisible);
+  window.setInterval(syncVisible, DRIVE_POLL_MS);
+}
 
 router
   .add("/", () => new HomeScreen(app))
@@ -45,7 +69,8 @@ router
   .add("/exercises/:id", (p) => exerciseScreen(p.id!, "fixed"))
   .add("/exercises/:id/:mode", (p) => exerciseScreen(p.id!, p.mode === "perSet" ? "perSet" : "fixed"))
   .add("/settings", () => new SettingsScreen(app))
-  .add("/settings/backup", () => new BackupScreen(app));
+  .add("/settings/backup", () => new BackupScreen(app))
+  .add("/settings/debug/troubleshooting", () => new TroubleshootingScreen(router));
 
 /** Opened from a plan, the exercise shows the sets for that plan's logging style. */
 function planExerciseScreen(planId: string, id: string, backPath: string): ExerciseEditScreen {

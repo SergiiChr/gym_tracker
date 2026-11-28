@@ -16,6 +16,8 @@ jobs:
       - run: npm ci
       - run: npm test
       - run: npm run build:single
+        env:
+          VITE_GOOGLE_DRIVE_CLIENT_ID: ${{ vars.VITE_GOOGLE_DRIVE_CLIENT_ID }}
       # Single-file site: download it from the run page and upload index.html to tiiny.host.
       - uses: actions/upload-artifact@v4
         with:

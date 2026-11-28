@@ -39,18 +39,38 @@ export function browserStorage(): KeyValueStorage {
 /** Owns the app data and persists it as a single JSON blob. Callers mutate `data` and then call `save()`. */
 export class Store {
   data: AppData;
+  private saved = false;
+  private saveSucceeded = true;
+  private readonly saveListeners = new Set<() => void>();
 
   constructor(private readonly storage: KeyValueStorage) {
     this.data = this.load();
   }
 
+  get hasLocalData(): boolean {
+    return this.saved;
+  }
+
+  get lastSaveSucceeded(): boolean {
+    return this.saveSucceeded;
+  }
+
+  onSave(listener: () => void): () => void {
+    this.saveListeners.add(listener);
+    return () => this.saveListeners.delete(listener);
+  }
+
   /** A failed write (storage full or blocked) is logged and the data stays in memory; the next save tries again. */
   save(): void {
+    this.saved = true;
     try {
       this.storage.setItem(STORAGE_KEY, JSON.stringify(this.data));
+      this.saveSucceeded = true;
     } catch (error) {
+      this.saveSucceeded = false;
       log.error("Couldn't save data", error);
     }
+    for (const listener of this.saveListeners) listener();
   }
 
   exercise(id: string): Exercise | undefined {
@@ -103,7 +123,9 @@ export class Store {
     const raw = this.storage.getItem(STORAGE_KEY);
     if (!raw) return presetData();
     try {
-      return withDefaults(migrate(JSON.parse(raw) as AppData));
+      const data = withDefaults(migrate(JSON.parse(raw) as AppData));
+      this.saved = true;
+      return data;
     } catch (error) {
       // Not saved back right away, so the broken blob can still be recovered until the next change.
       log.error("Stored data is corrupted, starting from presets", error);
