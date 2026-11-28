@@ -25,6 +25,7 @@ export function logExercise(exercise: Exercise, mode: PlanMode): LoggedExercise 
  * Only entries picked from a group count, so an exercise added to a workout by hand doesn't take over the group.
  */
 function pickFromGroup(data: AppData, ids: string[]): string | undefined {
+  if (ids.length < 2) return ids[0];
   for (const log of data.history) {
     const done = log.exercises.find((e) => e.group && ids.includes(e.exerciseId));
     if (done) return done.exerciseId;
@@ -38,9 +39,11 @@ export function swapExercise(logged: LoggedExercise, exercise: Exercise, mode: P
 }
 
 export function createWorkout(data: AppData, plan: Plan, day: PlanDay): WorkoutLog {
+  const exercisesById = new Map(data.exercises.map((exercise) => [exercise.id, exercise]));
   const exercises = day.slots.flatMap((slot) => {
-    const ids = slot.filter((id) => data.exercises.some((e) => e.id === id));
-    const exercise = data.exercises.find((e) => e.id === pickFromGroup(data, ids));
+    const ids = slot.filter((id) => exercisesById.has(id));
+    const selectedId = pickFromGroup(data, ids);
+    const exercise = selectedId === undefined ? undefined : exercisesById.get(selectedId);
     if (!exercise) return [];
     const logged = logExercise(exercise, plan.mode);
     if (ids.length > 1) logged.group = ids;
@@ -101,9 +104,10 @@ export function applyOrderToDay(workout: WorkoutLog, day: PlanDay): void {
 
 /** Saves completed sets to history, drops the rest, and updates exercise weights for next time. */
 export function finishWorkout(data: AppData, workout: WorkoutLog): void {
+  const exercisesById = new Map(data.exercises.map((exercise) => [exercise.id, exercise]));
   workout.finishedAt = Date.now();
   for (const logged of workout.exercises) {
-    const exercise = data.exercises.find((e) => e.id === logged.exerciseId);
+    const exercise = exercisesById.get(logged.exerciseId);
     if (exercise) applyResult(logged, exercise, workout.mode, data.settings);
     logged.sets = logged.sets.filter((s) => s.done);
   }

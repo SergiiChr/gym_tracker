@@ -26,7 +26,7 @@ function checkedSets(exercise: Exercise, scheme: SetSpec[]): number[] {
  * Whether a finished exercise earned a weight increase for next time.
  * Checks the planned sets, so a planned set removed or left undone blocks the increase.
  */
-export function earnedIncrement(logged: LoggedExercise, exercise: Exercise, rule: IncrementRule, scheme: SetSpec[]): boolean {
+function earnedIncrement(logged: LoggedExercise, exercise: Exercise, rule: IncrementRule, scheme: SetSpec[]): boolean {
   if (!rule.enabled || exercise.bodyweight || scheme.length === 0) return false;
   return checkedSets(exercise, scheme).every((i) => {
     const target = scheme[i]!.maxReps ?? rule.targetReps;
@@ -36,7 +36,7 @@ export function earnedIncrement(logged: LoggedExercise, exercise: Exercise, rule
 
 /**
  * Copies weights of completed sets back to the exercise's scheme for that logging style, then applies auto-increment.
- * Sets are matched by their planned position, so sets added, moved or removed mid-workout leave the plan's layout as is.
+ * Matching by planned position keeps workout-only set changes out of the plan.
  */
 export function applyResult(logged: LoggedExercise, exercise: Exercise, mode: PlanMode, settings: Settings): void {
   const scheme = exercise.schemes[mode];

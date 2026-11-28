@@ -1,6 +1,8 @@
-/** Smallest backup that imports cleanly; shown on the Backup screen and covered by a test. */
+import { DATA_VERSION } from "./presets";
+
+/** A backup with one exercise and one plan day, shown on the Backup & restore screen. */
 export const MINIMAL_BACKUP = `{
-  "version": 5,
+  "version": ${DATA_VERSION},
   "exercises": [{
     "id": "squat",
     "name": "Squat",

@@ -3,7 +3,8 @@ import { durationMinutes } from "../../services/workout";
 import type { App } from "../App";
 import { bottomButton, confirmDelete, deleteButton, emptyState, page } from "../components/layout";
 import { group, row } from "../components/list";
-import { formatDate, h } from "../dom";
+import { h } from "../dom";
+import { formatDate } from "../format";
 import type { Screen } from "../Router";
 
 export class HistoryDetailScreen implements Screen {

@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { newExercise } from "../src/model/presets";
 import { addPlannedSet, addSet, applyOrderToDay, createWorkout, cycleReps, finishWorkout, hasUnfinishedSets, isComplete, logExercise, previousSet, removePlannedSet, resetSet, swapExercise } from "../src/services/workout";
-import { sampleData } from "./helpers";
+import { sampleData } from "./fixtures/workout";
 
 describe("workout", () => {
   it("prefills sets from the exercise, not yet done", () => {

@@ -85,7 +85,7 @@ export class SettingsScreen implements Screen {
       group(
         "Data",
         [
-          actionRow("Add preset plans", "Add the 5×5 A/B and HIT 4-day split plans with their exercises", () => {
+          actionRow("Add preset plans", "Add the built-in plans and their exercises", () => {
             addPresets(store.data);
             save();
             toast("Presets added");

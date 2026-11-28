@@ -5,6 +5,7 @@ import { confirmDialog } from "../components/popups";
 import { page, toast } from "../components/layout";
 import { actionRow, group } from "../components/list";
 import { downloadFile, h } from "../dom";
+import { LOGGING_STYLE_LABELS } from "../format";
 import { ICONS } from "../icons";
 import type { Screen } from "../Router";
 
@@ -12,7 +13,6 @@ export class BackupScreen implements Screen {
   constructor(private readonly app: App) {}
 
   render(): HTMLElement {
-    const unit = this.app.store.data.settings.unit;
     return page(
       "Backup & restore",
       { back: "/settings" },
@@ -38,8 +38,8 @@ export class BackupScreen implements Screen {
                 {},
                 h("li", {}, "A JSON file, like the one Export produces."),
                 h("li", {}, "Exercises need an id and a name; plan days list slots of exercise ids in order. A slot with several ids is an exercise group."),
-                h("li", {}, `Plan "mode": "fixed" is Same weight, "perSet" is Weight per set.`),
-                h("li", {}, `Weights are in ${unit}. A scheme for one mode is copied to the other.`),
+                h("li", {}, `Plan "mode": "fixed" is ${LOGGING_STYLE_LABELS.fixed}, "perSet" is ${LOGGING_STYLE_LABELS.perSet}.`),
+                h("li", {}, "Weights use the unit in the backup, or kg if none is set. Sets for one logging style are copied to the other."),
                 h("li", {}, "Settings, history and other fields are optional and get defaults."),
               ),
               h("pre", { className: "code" }, MINIMAL_BACKUP),
@@ -60,7 +60,14 @@ export class BackupScreen implements Screen {
     input.addEventListener("change", async () => {
       const file = input.files?.[0];
       if (!file) return;
-      const json = await file.text();
+      let json: string;
+      try {
+        json = await file.text();
+      } catch (error) {
+        log.error("Couldn't read backup file", error);
+        toast("Couldn't read the backup file. Nothing was changed.");
+        return;
+      }
       confirmDialog({
         title: "Replace all data?",
         message: "Current plans, exercises, history and settings are replaced with this backup.",
@@ -69,7 +76,7 @@ export class BackupScreen implements Screen {
         onConfirm: () => {
           try {
             this.app.store.importJson(json);
-            this.app.commit();
+            this.app.router.render();
             toast("Backup imported");
           } catch (error) {
             log.error("Backup import failed", error);

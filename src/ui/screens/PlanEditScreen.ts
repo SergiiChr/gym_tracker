@@ -1,11 +1,10 @@
 import { newId } from "../../model/presets";
-import type { PlanMode } from "../../model/types";
 import type { App } from "../App";
 import { segmentedRow, textRow, toggleRow } from "../components/forms";
 import { makeSortable, moveItem, swipeToDelete } from "../components/gestures";
 import { confirmDelete, deleteButton, emptyState, page } from "../components/layout";
 import { actionRow, dragHandle, group, row } from "../components/list";
-import { MODE_LABELS } from "../format";
+import { LOGGING_STYLE_OPTIONS, LOGGING_STYLE_LABELS } from "../format";
 import type { Screen } from "../Router";
 
 export class PlanEditScreen implements Screen {
@@ -18,7 +17,6 @@ export class PlanEditScreen implements Screen {
     const { store, router } = this.app;
     const plan = store.plan(this.planId);
     if (!plan) return page("Plan", { back: "/plans" }, emptyState("Plan not found."));
-    const modes = (Object.keys(MODE_LABELS) as PlanMode[]).map((value) => ({ value, label: MODE_LABELS[value] }));
 
     const dayRows = plan.days.map((day) =>
       swipeToDelete(
@@ -55,15 +53,19 @@ export class PlanEditScreen implements Screen {
         textRow("Name", plan.name, (name) => ((plan.name = name), this.app.commit())),
         toggleRow(
           "Default plan",
-          store.defaultPlan()?.id === plan.id,
+          store.data.defaultPlanId === plan.id,
           (on) => ((store.data.defaultPlanId = on ? plan.id : null), this.app.commit()),
           "The plan used by Start a workout",
         ),
       ]),
       group(
         "Logging style",
-        [segmentedRow(modes, plan.mode, (mode) => ((plan.mode = mode), this.app.commit()), "How sets are logged during a workout")],
-        "Same weight: one weight per exercise, tap circles to log reps. Weight per set: reps and weight for every set.",
+        [segmentedRow(LOGGING_STYLE_OPTIONS, plan.mode, (mode) => {
+          plan.mode = mode;
+          this.app.commit();
+        }, "How sets are logged during a workout")],
+        `${LOGGING_STYLE_LABELS.fixed}: one weight per exercise, tap circles to log reps. `
+          + `${LOGGING_STYLE_LABELS.perSet}: reps and weight for every set.`,
       ),
       days,
       deleteButton(

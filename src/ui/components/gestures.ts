@@ -72,8 +72,8 @@ export function swipeToDelete(row: HTMLLIElement, onDelete: () => void, label = 
 
 /**
  * Runs `action` when the element is pressed and held for `ms` without moving.
- * While pressed, the element has the `holding` class and `--hold-ms` is the hold time, so CSS can animate the progress in step.
- * Call it before adding the element's click listener: the click after any press longer than a tap is swallowed, even when let go early.
+ * The `holding` class and `--hold-ms` let CSS animate the progress during the press.
+ * Register this before the click listener to swallow long presses, even when the user lets go before the action.
  * Touch tooltips skip elements marked with `data-hold`, since holding them does something else.
  */
 export function onHold(el: HTMLElement, action: () => void, ms = HOLD_MS): void {
@@ -114,7 +114,8 @@ export function onHold(el: HTMLElement, action: () => void, ms = HOLD_MS): void 
 }
 
 /**
- * Drag rows (or workout cards) by their `.drag-handle` to reorder; reports the move as indexes among the items that have a handle.
+ * Drag rows or workout cards by their `.drag-handle` to reorder them.
+ * The move uses indexes among the items with handles.
  * Items without a handle (like a trailing "Add" row) stay in place.
  */
 export function makeSortable(list: HTMLElement, onMove: (from: number, to: number) => void): void {
@@ -129,6 +130,7 @@ export function makeSortable(list: HTMLElement, onMove: (from: number, to: numbe
     const items = (): HTMLElement[] => [...list.querySelectorAll<HTMLElement>(":scope > :has(.drag-handle)")];
     const from = items().indexOf(item);
     let startY = e.clientY;
+    const drag = new AbortController();
     item.classList.add("dragging");
     (handle as HTMLElement).setPointerCapture(e.pointerId);
 
@@ -149,15 +151,16 @@ export function makeSortable(list: HTMLElement, onMove: (from: number, to: numbe
       item.style.transform = `translateY(${dy}px)`;
     };
     const up = (): void => {
-      handle.removeEventListener("pointermove", move as EventListener);
+      drag.abort();
       item.classList.remove("dragging");
       item.style.transform = "";
       const to = items().indexOf(item);
       if (to !== from) onMove(from, to);
     };
-    handle.addEventListener("pointermove", move as EventListener);
-    handle.addEventListener("pointerup", up, { once: true });
-    handle.addEventListener("pointercancel", up, { once: true });
+    const options = { signal: drag.signal };
+    handle.addEventListener("pointermove", move as EventListener, options);
+    handle.addEventListener("pointerup", up, options);
+    handle.addEventListener("pointercancel", up, options);
   });
 }
 

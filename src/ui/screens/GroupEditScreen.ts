@@ -8,7 +8,10 @@ import { schemeText } from "../format";
 import type { Screen } from "../Router";
 import { pickDayExercise } from "./DayEditScreen";
 
-/** Exercises of one exercise group in a plan day. An index past the last slot is a new group, saved once its first exercise is added. */
+/**
+ * Edits an exercise group in a plan day.
+ * A slot past the end becomes a group when its first exercise is added.
+ */
 export class GroupEditScreen implements Screen {
   constructor(
     private readonly app: App,

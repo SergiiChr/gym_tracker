@@ -1,11 +1,11 @@
-import { migrate, withDefaults } from "../model/migrate";
+import { readBackup } from "../model/backup";
 import { presetData } from "../model/presets";
 import type { AppData, Exercise, Plan } from "../model/types";
 import { log } from "./log";
 
 const STORAGE_KEY = "gym-tracker";
 
-export type KeyValueStorage = Pick<Storage, "getItem" | "setItem" | "removeItem">;
+export type KeyValueStorage = Pick<Storage, "getItem" | "setItem">;
 
 /** Keeps data for the current page load only. */
 export class MemoryStorage implements KeyValueStorage {
@@ -17,10 +17,6 @@ export class MemoryStorage implements KeyValueStorage {
 
   setItem(key: string, value: string): void {
     this.items.set(key, value);
-  }
-
-  removeItem(key: string): void {
-    this.items.delete(key);
   }
 }
 
@@ -86,28 +82,18 @@ export class Store {
 
   /** Throws on invalid input so the caller can report it; current data stays untouched. */
   importJson(json: string): void {
-    const parsed = JSON.parse(json) as AppData;
-    if (typeof parsed.version !== "number" || !Array.isArray(parsed.exercises) || !Array.isArray(parsed.plans)) {
-      throw new Error("Not a gym tracker backup");
-    }
-    this.data = withDefaults(migrate(parsed));
-    this.save();
-  }
-
-  reset(): void {
-    this.data = presetData();
+    this.data = readBackup(json);
     this.save();
   }
 
   private load(): AppData {
-    const raw = this.storage.getItem(STORAGE_KEY);
-    if (!raw) return presetData();
     try {
-      return withDefaults(migrate(JSON.parse(raw) as AppData));
+      const raw = this.storage.getItem(STORAGE_KEY);
+      if (raw !== null) return readBackup(raw);
     } catch (error) {
-      // Not saved back right away, so the broken blob can still be recovered until the next change.
-      log.error("Stored data is corrupted, starting from presets", error);
-      return presetData();
+      // Leaves the original data in storage until the next change.
+      log.error("Couldn't load saved data, starting from presets", error);
     }
+    return presetData();
   }
 }
