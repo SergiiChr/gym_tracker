@@ -627,6 +627,8 @@ select.field-input {
 }
 
 .circle {
+  --circle-hold-scale: 1.55;
+  position: relative;
   width: 44px;
   height: 44px;
   border-radius: 50%;
@@ -655,19 +657,43 @@ select.field-input {
   height: 18px;
 }
 
-/*
- * Holding a logged set resets it; its number erases top to bottom until then.
- * A transition rather than an animation, so letting go early draws the number back from where it got to, at the same speed.
- * Both ends are insets: from no clip-path it would jump halfway instead of easing.
- */
-.circle-reps {
-  display: inline-block;
-  clip-path: inset(0 0 0 0);
-  transition: clip-path var(--hold-ms) linear;
+/* The whole circle grows past the finger, then returns to its normal size if let go early. */
+.circle.holding:not(.todo) {
+  z-index: 1;
+  transform: scale(var(--circle-hold-scale));
+  transition: transform var(--hold-ms) linear;
 }
 
-.circle:not(.todo).holding .circle-reps {
-  clip-path: inset(100% 0 0 0);
+.circle.popping {
+  z-index: 1;
+  transform: none;
+  transition: none;
+}
+
+.circle.popping::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border: 2px solid var(--muted);
+  border-radius: inherit;
+  pointer-events: none;
+  animation: circle-pop 0.22s ease-out;
+}
+
+@keyframes circle-pop {
+  from { transform: scale(var(--circle-hold-scale)); }
+  to { transform: scale(1.68); opacity: 0; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .circle.holding:not(.todo) {
+    transform: none;
+    transition: none;
+  }
+
+  .circle.popping::after {
+    animation-duration: 0.01s;
+  }
 }
 
 .circle.done {

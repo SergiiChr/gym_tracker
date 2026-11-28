@@ -63,11 +63,17 @@ describe("set circle taps and holds", () => {
     expect(state(set)).toBe("5");
   });
 
-  it("resets a logged set after a full hold, without the release counting as a tap", () => {
+  it("resets a logged set after two seconds, without the release counting as a tap", () => {
     const { circle, set } = setup();
     tap(circle);
     tap(circle);
-    press(circle, RESET_MS);
+    circle.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true }));
+    vi.advanceTimersByTime(1999);
+    expect(state(set)).toBe("4");
+    vi.advanceTimersByTime(1);
+    expect(state(set)).toBe("-");
+    circle.dispatchEvent(new PointerEvent("pointerup", { bubbles: true }));
+    circle.dispatchEvent(new MouseEvent("click", { bubbles: true }));
     expect(state(set)).toBe("-");
     expect(set.reps).toBe(5);
     expect(circle.className).toContain("todo");
@@ -103,7 +109,7 @@ describe("set circle taps and holds", () => {
     expect(state(set)).toBe("4");
   });
 
-  it("marks the circle as holding only while pressed, which drives the erase animation", () => {
+  it("marks the circle as holding while the reset is in progress", () => {
     const { circle } = setup();
     tap(circle);
     circle.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true }));

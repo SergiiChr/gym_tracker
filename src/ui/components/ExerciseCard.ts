@@ -36,8 +36,7 @@ export const COUNTDOWN_MS = 3000;
 /** Lets him run through the line and cheer before the card folds away. */
 export const CHEER_MS = 1000;
 const FOLD_MS = 220;
-/** Long, so a set isn't reset by a hold meant as a tap; the number erases over the same time. */
-export const RESET_HOLD_MS = 3000;
+export const RESET_HOLD_MS = 2000;
 const FLIP_MS = 260;
 /** The title turns like a drum rolling toward the viewer: the old one goes down and away, the next one comes over the top. */
 const FLIP_OUT = "perspective(400px) translateY(60%) rotateX(-90deg)";
@@ -147,15 +146,20 @@ export class ExerciseCard {
       const prev = h("span", { className: "set-prev" });
       const circle = h("button", { type: "button", className: "circle", title: "Tap to log reps; tap again for one rep less; hold to reset" });
       const paint = (): void => {
-        circle.replaceChildren(h("span", { className: "circle-reps" }, set.reps));
+        circle.textContent = String(set.reps);
         circle.className = `circle ${set.done ? repsClass(set) : "todo"}`;
         this.paintHint(prev, set);
       };
       onHold(circle, () => {
+        const wasDone = set.done;
         resetSet(set);
         paint();
+        if (wasDone) circle.classList.add("popping");
         this.changed(false);
       }, RESET_HOLD_MS);
+      circle.addEventListener("animationend", (e) => {
+        if (e.animationName === "circle-pop") circle.classList.remove("popping");
+      });
       circle.addEventListener("click", () => {
         const wasDone = set.done;
         cycleReps(set);
