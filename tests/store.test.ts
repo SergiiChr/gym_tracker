@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { addPresets } from "../src/model/presets";
 import { MINIMAL_BACKUP } from "../src/model/backupExample";
 import { MemoryStorage, Store } from "../src/services/Store";
-import { version1Backup, version2Backup, version3Backup, version4Backup } from "./fixtures/backups";
+import { activeWorkoutBackup, version1Backup, version2Backup, version3Backup, version4Backup } from "./fixtures/backups";
 
 describe("Store", () => {
   it("starts with presets and persists changes", () => {
@@ -92,6 +92,18 @@ describe("Store", () => {
     storage.setItem("gym-tracker", '{"version":5,"exercises":[],"plans":[],"history":{}}');
 
     expect(new Store(storage).defaultPlan()?.name).toBe("5×5 A/B");
+  });
+
+  it.each([-1, 0.5])("rejects an active workout with an invalid planned-set index of %s", (planIndex) => {
+    const storage = new MemoryStorage();
+    const store = new Store(storage);
+    store.importJson(JSON.stringify(activeWorkoutBackup));
+    const invalid = structuredClone(activeWorkoutBackup);
+    invalid.activeWorkout.exercises[0]!.sets[0]!.planIndex = planIndex;
+
+    expect(() => store.importJson(JSON.stringify(invalid))).toThrow();
+    expect(store.data.activeWorkout?.exercises[0]?.sets[0]?.planIndex).toBe(0);
+    expect(new Store(storage).data.activeWorkout?.exercises[0]?.sets[0]?.planIndex).toBe(0);
   });
 
   it("keeps an explicitly cleared default plan when restoring a backup", () => {

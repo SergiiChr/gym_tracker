@@ -1,4 +1,5 @@
 import { MINIMAL_BACKUP } from "../../model/backupExample";
+import { defaultSettings } from "../../model/presets";
 import { log } from "../../services/log";
 import type { App } from "../App";
 import { confirmDialog } from "../components/popups";
@@ -13,6 +14,7 @@ export class BackupScreen implements Screen {
   constructor(private readonly app: App) {}
 
   render(): HTMLElement {
+    const defaultUnit = defaultSettings().unit;
     return page(
       "Backup & restore",
       { back: "/settings" },
@@ -37,10 +39,11 @@ export class BackupScreen implements Screen {
                 "ul",
                 {},
                 h("li", {}, "A JSON file, like the one Export produces."),
-                h("li", {}, "Exercises need an id and a name; plan days list slots of exercise ids in order. A slot with several ids is an exercise group."),
+                h("li", {}, "Plan days list slots of exercise IDs in order. A slot with several IDs is an exercise group."),
                 h("li", {}, `Plan "mode": "fixed" is ${LOGGING_STYLE_LABELS.fixed}, "perSet" is ${LOGGING_STYLE_LABELS.perSet}.`),
-                h("li", {}, "Weights use the unit in the backup, or kg if none is set. Sets for one logging style are copied to the other."),
-                h("li", {}, "Settings, history and other fields are optional and get defaults."),
+                h("li", {}, `Weights use the unit in the backup, or ${defaultUnit} if none is set.`),
+                h("li", {}, "Sets for one logging style are copied to the other if its sets are omitted."),
+                h("li", {}, "Settings, history, and the active workout can be omitted."),
               ),
               h("pre", { className: "code" }, MINIMAL_BACKUP),
             ),
@@ -76,12 +79,13 @@ export class BackupScreen implements Screen {
         onConfirm: () => {
           try {
             this.app.store.importJson(json);
-            this.app.router.render();
-            toast("Backup imported");
           } catch (error) {
             log.error("Backup import failed", error);
             toast("This file is not a gym tracker backup. Nothing was changed.");
+            return;
           }
+          this.app.router.render();
+          toast("Backup imported");
         },
       });
     });

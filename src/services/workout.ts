@@ -24,9 +24,9 @@ export function logExercise(exercise: Exercise, mode: PlanMode): LoggedExercise 
  * The exercise of a group done in the latest workout, or the group's first one.
  * Only entries picked from a group count, so an exercise added to a workout by hand doesn't take over the group.
  */
-function pickFromGroup(data: AppData, ids: string[]): string | undefined {
+function pickFromGroup(history: WorkoutLog[], ids: string[]): string | undefined {
   if (ids.length < 2) return ids[0];
-  for (const log of data.history) {
+  for (const log of history) {
     const done = log.exercises.find((e) => e.group && ids.includes(e.exerciseId));
     if (done) return done.exerciseId;
   }
@@ -38,11 +38,18 @@ export function swapExercise(logged: LoggedExercise, exercise: Exercise, mode: P
   return { ...logExercise(exercise, mode), group: logged.group };
 }
 
+/** Keeps the first match, like the exercise lookup in the store. */
+function indexExercises(exercises: Exercise[]): Map<string, Exercise> {
+  const byId = new Map<string, Exercise>();
+  for (const exercise of exercises) if (!byId.has(exercise.id)) byId.set(exercise.id, exercise);
+  return byId;
+}
+
 export function createWorkout(data: AppData, plan: Plan, day: PlanDay): WorkoutLog {
-  const exercisesById = new Map(data.exercises.map((exercise) => [exercise.id, exercise]));
+  const exercisesById = indexExercises(data.exercises);
   const exercises = day.slots.flatMap((slot) => {
     const ids = slot.filter((id) => exercisesById.has(id));
-    const selectedId = pickFromGroup(data, ids);
+    const selectedId = pickFromGroup(data.history, ids);
     const exercise = selectedId === undefined ? undefined : exercisesById.get(selectedId);
     if (!exercise) return [];
     const logged = logExercise(exercise, plan.mode);
@@ -104,7 +111,7 @@ export function applyOrderToDay(workout: WorkoutLog, day: PlanDay): void {
 
 /** Saves completed sets to history, drops the rest, and updates exercise weights for next time. */
 export function finishWorkout(data: AppData, workout: WorkoutLog): void {
-  const exercisesById = new Map(data.exercises.map((exercise) => [exercise.id, exercise]));
+  const exercisesById = indexExercises(data.exercises);
   workout.finishedAt = Date.now();
   for (const logged of workout.exercises) {
     const exercise = exercisesById.get(logged.exerciseId);

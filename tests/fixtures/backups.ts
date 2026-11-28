@@ -51,3 +51,25 @@ export const version4Backup = {
     days: [{ id: "day-a", name: "Day A", slots: [["hack-squat"], ["lateral-raise"]] }],
   }],
 };
+
+export const activeWorkoutBackup = {
+  version: 5,
+  exercises: [{ id: "squat", name: "Squat", schemes: { perSet: [{ reps: 5, weight: 60 }] } }],
+  plans: [],
+  activeWorkout: {
+    id: "w",
+    planId: "p",
+    planName: "Plan",
+    mode: "perSet",
+    dayId: "d",
+    dayName: "Day",
+    startedAt: 1000,
+    finishedAt: null,
+    exercises: [{
+      exerciseId: "squat",
+      name: "Squat",
+      bodyweight: false,
+      sets: [{ targetReps: 5, reps: 5, weight: 60, done: true, planIndex: 0 }],
+    }],
+  },
+};

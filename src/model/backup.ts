@@ -132,6 +132,13 @@ function readPlan(value: unknown, version: number): Plan {
   };
 }
 
+function readPlanIndex(value: unknown): number | null {
+  if (value === null) return null;
+  const index = readNumber(value);
+  if (!Number.isSafeInteger(index) || index < 0) throw new Error("Invalid planned set index");
+  return index;
+}
+
 function readLoggedSet(value: unknown, version: number, index: number): LoggedSet {
   const set = readObject(value);
   const targetReps = readNumber(set.targetReps);
@@ -145,7 +152,7 @@ function readLoggedSet(value: unknown, version: number, index: number): LoggedSe
     weight,
     reps: readNumber(set.reps),
     done: readBoolean(set.done),
-    planIndex: set.planIndex === null ? null : readNumber(set.planIndex),
+    planIndex: readPlanIndex(set.planIndex),
     ...(set.minReps === undefined ? {} : { minReps: readNumber(set.minReps) }),
   };
 }

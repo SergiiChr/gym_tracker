@@ -41,12 +41,20 @@ describe("workout screen", () => {
     workout.expectNoRestTimer();
   });
 
-  it("saves the order shown after dragging the same exercise twice", () => {
+  it("keeps the reordered exercises in the current workout when the user does not save to the plan", () => {
     workout.dragExerciseDown("Bench", "pointerup", ["Squat", "Bench", "Press"]);
-    workout.keepOrderForThisWorkout();
+    workout.chooseOrderScope("Not now");
     workout.dragExerciseDown("Bench", "pointercancel", ["Squat", "Press", "Bench"]);
-    workout.keepOrderForThisWorkout();
+    workout.chooseOrderScope("Not now");
 
     workout.reopenWorkout(["Squat", "Press", "Bench"]);
+    workout.startAnotherWorkout(["Bench", "Squat", "Press"]);
+  });
+
+  it("uses the reordered exercises in the next workout when the user saves to the plan", () => {
+    workout.dragExerciseDown("Bench", "pointerup", ["Squat", "Bench", "Press"]);
+    workout.chooseOrderScope("Save");
+
+    workout.startAnotherWorkout(["Squat", "Bench", "Press"]);
   });
 });

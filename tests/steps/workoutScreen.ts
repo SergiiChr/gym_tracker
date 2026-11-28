@@ -9,6 +9,7 @@ import { sampleData } from "../fixtures/workout";
 export class WorkoutScreenSteps {
   private readonly storage = new MemoryStorage();
   private readonly root = document.createElement("div");
+  private readonly router = new Router(this.root);
   private screen: WorkoutScreen | undefined;
 
   constructor() {
@@ -29,9 +30,19 @@ export class WorkoutScreenSteps {
 
   reopenWorkout(expectedOrder: string[]): void {
     this.dispose();
-    this.screen = new WorkoutScreen(new App(new Store(this.storage), new Router(this.root)));
+    this.screen = new WorkoutScreen(new App(new Store(this.storage), this.router));
     this.root.replaceChildren(this.screen.render());
     expect(this.exerciseOrder(), "exercises in the reopened workout").toEqual(expectedOrder);
+  }
+
+  startAnotherWorkout(expectedOrder: string[]): void {
+    const store = new Store(this.storage);
+    const plan = store.defaultPlan();
+    const day = plan?.days[0];
+    if (!plan || !day) throw new Error("Can't start another workout without a plan day");
+    store.data.activeWorkout = createWorkout(store.data, plan, day);
+    store.save();
+    this.reopenWorkout(expectedOrder);
   }
 
   dispose(): void {
@@ -82,11 +93,11 @@ export class WorkoutScreenSteps {
     expect(this.exerciseOrder(), "exercise order after dragging").toEqual(expectedOrder);
   }
 
-  keepOrderForThisWorkout(): void {
+  chooseOrderScope(choice: "Not now" | "Save"): void {
     const dialogs = [...document.querySelectorAll("dialog[open]")];
     expect(dialogs.map((dialog) => dialog.querySelector("h2")?.textContent)).toEqual(["Save new order to plan?"]);
-    const button = [...dialogs[0]!.querySelectorAll("button")].find((choice) => choice.textContent === "Not now");
-    if (!button) throw new Error("Can't find the Not now button");
+    const button = [...dialogs[0]!.querySelectorAll("button")].find((button) => button.textContent === choice);
+    if (!button) throw new Error(`Can't find the ${choice} button`);
     button.click();
     expect(document.querySelector("dialog[open]"), "save-order dialog was still open").toBeNull();
   }
