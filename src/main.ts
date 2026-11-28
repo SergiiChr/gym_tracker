@@ -3,6 +3,7 @@ import { log } from "./services/log";
 import { browserStorage, Store } from "./services/Store";
 import { App } from "./ui/App";
 import { installTouchTooltips } from "./ui/components/tooltips";
+import { reportUnreadData } from "./ui/errorLog";
 import type { PlanMode } from "./model/types";
 import { Router } from "./ui/Router";
 import { BackupScreen } from "./ui/screens/BackupScreen";
@@ -62,3 +63,4 @@ document.addEventListener("touchstart", () => {}, { passive: true });
 // Asks the browser not to evict data under storage pressure; browsers may ignore it.
 void navigator.storage?.persist?.();
 router.render();
+reportUnreadData(app.store);

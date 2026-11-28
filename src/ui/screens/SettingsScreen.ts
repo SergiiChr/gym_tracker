@@ -7,7 +7,7 @@ import { confirmDialog } from "../components/popups";
 import { numberRow, segmentedRow, selectRow, toggleRow } from "../components/forms";
 import { deleteButton, page, toast } from "../components/layout";
 import { actionRow, group, row } from "../components/list";
-import { downloadFile } from "../dom";
+import { clearErrorLog, exportErrorLog } from "../errorLog";
 import { ICONS } from "../icons";
 import type { Screen } from "../Router";
 
@@ -74,13 +74,15 @@ export class SettingsScreen implements Screen {
       group(
         "Troubleshooting",
         [
-          actionRow("Export error log", "Download recent errors and warnings as a text file", () => exportLog(), ICONS.download),
+          actionRow("Export error log", "Download recent errors and warnings as a text file", () => exportErrorLog(store), ICONS.download),
           actionRow("Clear error log", "Delete all logged errors and warnings", () => {
-            log.clear();
+            clearErrorLog(store);
             this.app.router.render();
           }, ICONS.trash),
         ],
-        `${log.size} ${log.size === 1 ? "entry" : "entries"} logged. Attach the file when reporting a problem.`,
+        `${log.size} ${log.size === 1 ? "entry" : "entries"} logged. `
+          + (store.unreadCopy() === null ? "" : "The log keeps a copy of saved data that couldn't be read until it is cleared. ")
+          + "Attach the file when reporting a problem.",
       ),
       group(
         "Data",
@@ -107,10 +109,4 @@ export class SettingsScreen implements Screen {
       ),
     );
   }
-}
-
-function exportLog(): void {
-  const now = new Date().toISOString();
-  const header = `Gym tracker error log, exported ${now}\n${navigator.userAgent}\n\n`;
-  downloadFile(`gym-tracker-log-${now.slice(0, 10)}.txt`, header + (log.text() || "No errors logged."), "text/plain");
 }

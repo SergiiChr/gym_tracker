@@ -73,3 +73,41 @@ export const activeWorkoutBackup = {
     }],
   },
 };
+
+/** Saved data with one bad value of each kind: with a default, in a set, in a slot, in a day and in a workout. */
+export const partlyBrokenSavedData = {
+  version: 5,
+  settings: { unit: "kg", defaultRestSec: "long" },
+  exercises: [
+    { id: "squat", name: "Squat", schemes: { fixed: [{ reps: 5, weight: 60 }, { reps: 5, weight: "heavy" }] } },
+    { id: "bench", name: 42, schemes: { fixed: [{ reps: 5, weight: 40 }] } },
+  ],
+  plans: [{
+    id: "p",
+    name: "Plan",
+    mode: "fixed",
+    days: [
+      { id: "a", name: "A", slots: [["squat", 7], ["bench"], [false]] },
+      { name: "No id", slots: [["squat"]] },
+    ],
+  }],
+  history: [
+    {
+      id: "w1",
+      planId: "p",
+      planName: "Plan",
+      mode: "fixed",
+      dayId: "a",
+      dayName: "A",
+      startedAt: 0,
+      finishedAt: 1,
+      exercises: [{
+        exerciseId: "squat",
+        name: "Squat",
+        bodyweight: false,
+        sets: [{ targetReps: 5, reps: 5, weight: 60, done: true, planIndex: 0 }],
+      }],
+    },
+    { id: "w2", planId: "p" },
+  ],
+};

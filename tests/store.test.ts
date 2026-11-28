@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { addPresets } from "../src/model/presets";
 import { MINIMAL_BACKUP } from "../src/model/backupExample";
 import { MemoryStorage, Store } from "../src/services/Store";
-import { activeWorkoutBackup, version1Backup, version2Backup, version3Backup, version4Backup } from "./fixtures/backups";
+import { activeWorkoutBackup, partlyBrokenSavedData, version1Backup, version2Backup, version3Backup, version4Backup } from "./fixtures/backups";
 
 describe("Store", () => {
   it("starts with presets and persists changes", () => {
@@ -87,11 +87,44 @@ describe("Store", () => {
     expect(new Store(storage).plan("plan1")?.name).toBe("My plan");
   });
 
-  it("starts from presets when stored workout data is malformed", () => {
+  it("loads what it can from saved data and keeps a copy of the original", () => {
     const storage = new MemoryStorage();
-    storage.setItem("gym-tracker", '{"version":5,"exercises":[],"plans":[],"history":{}}');
+    const saved = JSON.stringify(partlyBrokenSavedData);
+    storage.setItem("gym-tracker", saved);
+    const store = new Store(storage);
 
-    expect(new Store(storage).defaultPlan()?.name).toBe("5×5 A/B");
+    expect(store.unread).toBe("part");
+    expect(store.unreadCopy()).toBe(saved);
+    expect(store.data.settings.defaultRestSec).toBe(180);
+    expect(store.exercise("squat")?.schemes).toEqual({ fixed: [{ reps: 5, weight: 60 }], perSet: [{ reps: 5, weight: 60 }] });
+    expect(store.exercise("bench")?.name).toBe("Exercise");
+    expect(store.plan("p")?.days).toEqual([{ id: "a", name: "A", slots: [["squat"], ["bench"]] }]);
+    expect(store.data.history.map((workout) => workout.id)).toEqual(["w1"]);
+
+    store.save();
+    expect(new Store(storage).unread).toBeNull();
+  });
+
+  it("starts from presets and keeps a copy when saved data can't be read at all", () => {
+    const storage = new MemoryStorage();
+    storage.setItem("gym-tracker", '{"version":5,"exercises":[');
+    const store = new Store(storage);
+
+    expect(store.unread).toBe("all");
+    expect(store.unreadCopy()).toBe('{"version":5,"exercises":[');
+    expect(store.defaultPlan()?.name).toBe("5×5 A/B");
+  });
+
+  it("keeps only the newest copy of unread saved data until it is cleared", () => {
+    const storage = new MemoryStorage();
+    storage.setItem("gym-tracker", "first");
+    new Store(storage);
+    storage.setItem("gym-tracker", '{"version":99}');
+    const store = new Store(storage);
+
+    expect(store.unreadCopy()).toBe('{"version":99}');
+    store.clearUnreadCopy();
+    expect(store.unreadCopy()).toBeNull();
   });
 
   it.each([-1, 0.5])("rejects an active workout with an invalid planned-set index of %s", (planIndex) => {
