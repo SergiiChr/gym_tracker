@@ -51,7 +51,8 @@ The site is then at `https://<user>.github.io/gym_tracker/`.
 The pull request checks also attach it as the `gym-tracker-single-file` artifact.
 
 On a phone, open the site and use "Add to Home Screen" for a full screen app look.
-On iPhone, the Home Screen app and the Safari tab keep separate data.
+On iPhone this also keeps the data safe: Safari deletes storage of websites not visited for 7 days, but not of Home Screen apps.
+The Home Screen app and the Safari tab keep separate data.
 
 Data lives in the browser it was entered in.
 Use Settings → Backup & restore → Export data to make a backup or move to another device.

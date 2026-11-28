@@ -53,7 +53,7 @@ export class PlanEditScreen implements Screen {
         textRow("Name", plan.name, (name) => ((plan.name = name), this.app.commit())),
         toggleRow(
           "Default plan",
-          store.data.defaultPlanId === plan.id,
+          store.defaultPlan()?.id === plan.id,
           (on) => ((store.data.defaultPlanId = on ? plan.id : null), this.app.commit()),
           "The plan used by Start a workout",
         ),
