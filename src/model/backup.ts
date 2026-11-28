@@ -262,9 +262,9 @@ function readWorkout(r: Reader, value: unknown, at: string): WorkoutLog {
   };
 }
 
-/** Throws when the text holds no data this app can read at all: not JSON, no version or a newer version. */
-function readData(json: string, tolerant: boolean): { data: AppData; problems: string[] } {
-  const input = readObject(JSON.parse(json));
+/** Throws when the backup is not an object or has a missing, invalid, or unsupported version. */
+function readData(value: unknown, tolerant: boolean): { data: AppData; problems: string[] } {
+  const input = readObject(value);
   const version = readNumber(input.version);
   if (!Number.isInteger(version) || version < 1) throw new Error("Invalid backup version");
   if (version > DATA_VERSION) throw new Error(`Data version ${version} is newer than this app`);
@@ -311,7 +311,12 @@ function readData(json: string, tolerant: boolean): { data: AppData; problems: s
 
 /** Reads a backup file, upgrades older versions and fills in omitted fields. Throws on the first value it can't read. */
 export function readBackup(json: string): AppData {
-  return readData(json, false).data;
+  return readBackupValue(JSON.parse(json));
+}
+
+/** Reads an already parsed backup, such as the backup inside a saved Google Drive sync record. */
+export function readBackupValue(value: unknown): AppData {
+  return readData(value, false).data;
 }
 
 /**
@@ -320,5 +325,5 @@ export function readBackup(json: string): AppData {
  * Throws only when nothing can be read. `problems` lists each value that couldn't be read.
  */
 export function readSavedData(json: string): { data: AppData; problems: string[] } {
-  return readData(json, true);
+  return readData(JSON.parse(json), true);
 }

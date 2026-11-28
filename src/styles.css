@@ -293,6 +293,13 @@ button {
   color: var(--blue);
 }
 
+.drive-action {
+  width: 100%;
+  border: 0;
+  color: var(--blue);
+  text-align: left;
+}
+
 /* Round tinted icon in front of "Add …" rows and sheet actions. */
 .action-icon {
   display: grid;

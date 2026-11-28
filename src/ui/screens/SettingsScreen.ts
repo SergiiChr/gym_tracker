@@ -1,14 +1,10 @@
-import { addPresets, emptyData } from "../../model/presets";
 import type { Unit } from "../../model/types";
 import { convertData, formatWeight, STEP_OPTIONS } from "../../model/units";
-import { log } from "../../services/log";
 import type { App } from "../App";
 import { confirmDialog } from "../components/popups";
 import { numberRow, segmentedRow, selectRow, toggleRow } from "../components/forms";
-import { deleteButton, page, toast } from "../components/layout";
-import { actionRow, group, row } from "../components/list";
-import { clearErrorLog, exportErrorLog } from "../errorLog";
-import { ICONS } from "../icons";
+import { page } from "../components/layout";
+import { group, row } from "../components/list";
 import type { Screen } from "../Router";
 
 export class SettingsScreen implements Screen {
@@ -70,43 +66,16 @@ export class SettingsScreen implements Screen {
         ],
         "Exercises can override these rules.",
       ),
-      group(null, [row({ title: "Backup & restore", href: "/settings/backup", tip: "Export or import all data as a JSON file" })]),
-      group(
-        "Troubleshooting",
-        [
-          actionRow("Export error log", "Download recent errors and warnings as a text file", () => exportErrorLog(store), ICONS.download),
-          actionRow("Clear error log", "Delete all logged errors and warnings", () => {
-            clearErrorLog(store);
-            this.app.router.render();
-          }, ICONS.trash),
-        ],
-        `${log.size} ${log.size === 1 ? "entry" : "entries"} logged. `
-          + (store.unreadCopy() === null ? "" : "The log keeps a copy of saved data that couldn't be read until it is cleared. ")
-          + "Attach the file when reporting a problem.",
-      ),
-      group(
-        "Data",
-        [
-          actionRow("Add preset plans", "Add the built-in plans and their exercises", () => {
-            addPresets(store.data);
-            save();
-            toast("Presets added");
-          }),
-        ],
-        "Data is stored in this browser only. Export a backup before clearing browser data.",
-      ),
-      deleteButton("Clear all data", "Delete all plans, exercises, history and settings", () =>
-        confirmDialog({
-          title: "Clear all data?",
-          message: "Deletes all plans, exercises, history and settings. This can't be undone.",
-          action: "Clear",
-          destructive: true,
-          onConfirm: () => {
-            store.data = emptyData();
-            commit();
-          },
-        }),
-      ),
+      group(null, [row({
+        title: "Backup & restore",
+        href: "/settings/backup",
+        tip: "Back up or restore your data",
+      })]),
+      group("Debug", [row({
+        title: "Troubleshooting",
+        href: "/settings/debug/troubleshooting",
+        tip: "Export or clear errors and warnings",
+      })]),
     );
   }
 }

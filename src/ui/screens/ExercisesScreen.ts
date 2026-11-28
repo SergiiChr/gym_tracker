@@ -9,6 +9,7 @@ import { exerciseSummary } from "../format";
 import type { Screen } from "../Router";
 
 export class ExercisesScreen implements Screen {
+  readonly acceptsSyncedData = true;
   constructor(private readonly app: App) {}
 
   render(): HTMLElement {

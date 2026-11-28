@@ -47,17 +47,39 @@ export class Store {
   /** Null when the saved data was read in full or there was none. */
   unread: UnreadData | null = null;
 
+  #hasLocalData = false;
+  #lastSaveSucceeded = true;
+  private readonly saveListeners = new Set<() => void>();
+
   constructor(private readonly storage: KeyValueStorage) {
     this.data = this.load();
   }
 
+  /** True once data was loaded from or saved to this device, rather than only generated from presets. */
+  get hasLocalData(): boolean {
+    return this.#hasLocalData;
+  }
+
+  get lastSaveSucceeded(): boolean {
+    return this.#lastSaveSucceeded;
+  }
+
+  onSave(listener: () => void): () => void {
+    this.saveListeners.add(listener);
+    return () => this.saveListeners.delete(listener);
+  }
+
   /** A failed write (storage full or blocked) is logged and the data stays in memory; the next save tries again. */
   save(): void {
+    this.#hasLocalData = true;
     try {
       this.storage.setItem(STORAGE_KEY, JSON.stringify(this.data));
+      this.#lastSaveSucceeded = true;
     } catch (error) {
+      this.#lastSaveSucceeded = false;
       log.error("Couldn't save data", error);
     }
+    for (const listener of this.saveListeners) listener();
   }
 
   exercise(id: string): Exercise | undefined {
@@ -116,6 +138,7 @@ export class Store {
         log.error("Some saved data couldn't be read and was left out", problems.join("\n"));
         this.keepUnreadCopy(raw, "part");
       }
+      this.#hasLocalData = true;
       return data;
     } catch (error) {
       log.error("Couldn't read saved data, starting from presets", error);

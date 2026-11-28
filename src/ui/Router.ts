@@ -2,6 +2,8 @@ export interface Screen {
   render(): HTMLElement;
   /** Stops timers or listeners when the screen is replaced. */
   dispose?(): void;
+  /** True when the screen holds no edits in progress, so data synced from another device can replace what it shows. */
+  readonly acceptsSyncedData?: boolean;
 }
 
 type Params = Record<string, string>;
@@ -25,6 +27,11 @@ export class Router {
   add(pattern: string, create: ScreenFactory): this {
     this.routes.push({ parts: split(pattern), create });
     return this;
+  }
+
+  /** The screen on display, once the first one is drawn. */
+  get screen(): Screen | undefined {
+    return this.current;
   }
 
   /** `replace` swaps the current history entry, so the back gesture skips the page being left. */
