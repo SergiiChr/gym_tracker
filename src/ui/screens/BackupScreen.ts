@@ -2,7 +2,7 @@ import { MINIMAL_BACKUP } from "../../model/backupExample";
 import { addPresets, defaultSettings, emptyData } from "../../model/presets";
 import { log } from "../../services/log";
 import type { App } from "../App";
-import { GoogleDrivePanel } from "../components/googleDrivePanel";
+import { GoogleDrivePanel } from "../components/GoogleDrivePanel";
 import { confirmDialog } from "../components/popups";
 import { deleteButton, page, toast } from "../components/layout";
 import { actionRow, group } from "../components/list";
@@ -12,6 +12,7 @@ import { ICONS } from "../icons";
 import type { Screen } from "../Router";
 
 export class BackupScreen implements Screen {
+  readonly acceptsSyncedData = true;
   private drivePanel: GoogleDrivePanel | undefined;
 
   constructor(private readonly app: App) {}

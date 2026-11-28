@@ -37,55 +37,55 @@ export function mergeDriveData(
   base: DriveData | undefined,
   online: DriveData,
   local: DriveData,
-  localWasUsed: boolean,
+  hasLocalData: boolean,
   choices: ReadonlyMap<string, SyncSide>,
   unresolved?: ReadonlySet<string>,
 ): { data: DriveData; conflicts: SyncConflict[] } {
-  if (!localWasUsed) return { data: online, conflicts: [] };
+  if (!hasLocalData) return { data: online, conflicts: [] };
 
   const conflicts: SyncConflict[] = [];
   function choose<T>(
-    key: string, name: string, before: T, remote: T, here: T, describe: Describe<T>, changes?: Changes,
+    key: string, name: string, base: T, online: T, local: T, describe: Describe<T>, changes?: Changes,
   ): T {
-    if (sameData(remote, here)) return here;
+    if (sameData(online, local)) return local;
     if (!unresolved?.has(key)) {
-      const changedOnline = changes?.online ?? !sameData(before, remote);
-      const changedLocal = changes?.local ?? !sameData(before, here);
-      if (!changedOnline && !changedLocal) return before;
-      if (!changedLocal) return remote;
-      if (!changedOnline) return here;
+      const changedOnline = changes?.online ?? !sameData(base, online);
+      const changedLocal = changes?.local ?? !sameData(base, local);
+      if (!changedOnline && !changedLocal) return base;
+      if (!changedLocal) return online;
+      if (!changedOnline) return local;
     }
     const side = choices.get(key);
-    if (!side) conflicts.push({ key, name, online: describe(remote, "Online"), local: describe(here, "Local") });
-    return side === "Online" ? remote : here;
+    if (!side) conflicts.push({ key, name, online: describe(online, "Online"), local: describe(local, "Local") });
+    return side === "Online" ? online : local;
   }
 
   function mergeItems<T extends { id: string }>(
     name: string,
-    before: T[],
-    remote: T[],
-    here: T[],
+    base: T[],
+    online: T[],
+    local: T[],
     label: Identify<T>,
     describe: Describe<T>,
     options?: { ignoreOrder?: boolean; changes?: (id: string) => Changes },
   ): T[] {
-    const prior = new Map(before.map((item) => [item.id, item]));
-    const onlineById = new Map(remote.map((item) => [item.id, item]));
-    const localById = new Map(here.map((item) => [item.id, item]));
+    const baseById = new Map(base.map((item) => [item.id, item]));
+    const onlineById = new Map(online.map((item) => [item.id, item]));
+    const localById = new Map(local.map((item) => [item.id, item]));
     const common = (items: T[]): string[] => items
-      .filter(({ id }) => prior.has(id) && onlineById.has(id) && localById.has(id))
+      .filter(({ id }) => baseById.has(id) && onlineById.has(id) && localById.has(id))
       .map(({ id }) => id);
-    const order = options?.ignoreOrder ? common(here) : choose(
-      name + "-order", `${name} order`, common(before), common(remote), common(here),
+    const order = options?.ignoreOrder ? common(local) : choose(
+      name + "-order", `${name} order`, common(base), common(online), common(local),
       (ids) => ids.map((id) => label(localById.get(id)!)).join(", "),
     );
-    const first = sameData(order, common(here)) ? here : remote;
-    return [...new Set([...first, ...remote, ...here].map((item) => item.id))].flatMap((id) => {
-      const original = prior.get(id);
-      const onDrive = onlineById.get(id);
-      const onDevice = localById.get(id);
-      const title = label((original ?? onDevice ?? onDrive)!);
-      const result = choose(`${name}-${id}`, `${name} · ${title}`, original, onDrive, onDevice,
+    const first = sameData(order, common(local)) ? local : online;
+    return [...new Set([...first, ...online, ...local].map((item) => item.id))].flatMap((id) => {
+      const baseItem = baseById.get(id);
+      const onlineItem = onlineById.get(id);
+      const localItem = localById.get(id);
+      const title = label((baseItem ?? localItem ?? onlineItem)!);
+      const result = choose(`${name}-${id}`, `${name} · ${title}`, baseItem, onlineItem, localItem,
         (item, side) => item ? describe(item, side) : "Deleted", options?.changes?.(id));
       return result ? [result] : [];
     });
@@ -105,24 +105,27 @@ export function mergeDriveData(
     : firstLibrary!.settings;
   const onlineBase = base && convertUnits(base, online.settings.unit);
   const localBase = base && convertUnits(base, local.settings.unit);
-  const remote = convertUnits(online, settings.unit, onlineBase);
-  const here = convertUnits(local, settings.unit, localBase);
-  const before = base && convertUnits(base, settings.unit);
-  const exercises = before ? mergeItems(
-    "Exercise", before.exercises, remote.exercises, here.exercises, (exercise) => exercise.name,
-    (exercise) => describeExercise(exercise, settings.unit), {
+  // Converted to the unit of the kept settings, so weights compare.
+  const convertedOnline = convertUnits(online, settings.unit, onlineBase);
+  const convertedLocal = convertUnits(local, settings.unit, localBase);
+  const convertedBase = base && convertUnits(base, settings.unit);
+  const exercises = convertedBase ? mergeItems(
+    "Exercise", convertedBase.exercises, convertedOnline.exercises, convertedLocal.exercises,
+    (exercise) => exercise.name, (exercise) => describeExercise(exercise, settings.unit), {
       changes: itemChanges(onlineBase!.exercises, online.exercises, localBase!.exercises, local.exercises),
     },
   ) : firstLibrary!.exercises;
-  const plans = before ? mergeItems(
-    "Plan", before.plans, remote.plans, here.plans, (plan) => plan.name,
-    (plan, side) => describePlan(plan, side === "Online" ? remote : here, [...remote.exercises, ...here.exercises]),
+  const plans = convertedBase ? mergeItems(
+    "Plan", convertedBase.plans, convertedOnline.plans, convertedLocal.plans, (plan) => plan.name,
+    (plan, side) => describePlan(plan, side === "Online" ? convertedOnline : convertedLocal,
+      [...convertedOnline.exercises, ...convertedLocal.exercises]),
   ) : firstLibrary!.plans;
-  const defaultPlanId = before ? choose(
-    "default-plan", "Default plan", before.defaultPlanId, remote.defaultPlanId, here.defaultPlanId,
-    (id) => [...here.plans, ...remote.plans].find((plan) => plan.id === id)?.name ?? "None",
+  const defaultPlanId = convertedBase ? choose(
+    "default-plan", "Default plan",
+    convertedBase.defaultPlanId, convertedOnline.defaultPlanId, convertedLocal.defaultPlanId,
+    (id) => [...convertedLocal.plans, ...convertedOnline.plans].find((plan) => plan.id === id)?.name ?? "None",
   ) : firstLibrary!.defaultPlanId;
-  const history = mergeItems("Workout", before?.history ?? [], remote.history, here.history,
+  const history = mergeItems("Workout", convertedBase?.history ?? [], convertedOnline.history, convertedLocal.history,
     (workout) => workout.dayName, describeWorkout, {
       ignoreOrder: true,
       changes: onlineBase && localBase
@@ -170,15 +173,15 @@ function convertUnits(data: DriveData, unit: Settings["unit"], base?: DriveData)
   return converted;
 }
 
-function itemChanges<T extends { id: string }>(beforeOnline: T[], online: T[], beforeLocal: T[], local: T[]) {
+function itemChanges<T extends { id: string }>(onlineBase: T[], online: T[], localBase: T[], local: T[]) {
   const index = (items: T[]) => new Map(items.map((item) => [item.id, item]));
-  const originalOnline = index(beforeOnline);
-  const originalLocal = index(beforeLocal);
-  const onDrive = index(online);
-  const onDevice = index(local);
+  const onlineBaseById = index(onlineBase);
+  const localBaseById = index(localBase);
+  const onlineById = index(online);
+  const localById = index(local);
   return (id: string): Changes => ({
-    online: !sameData(originalOnline.get(id), onDrive.get(id)),
-    local: !sameData(originalLocal.get(id), onDevice.get(id)),
+    online: !sameData(onlineBaseById.get(id), onlineById.get(id)),
+    local: !sameData(localBaseById.get(id), localById.get(id)),
   });
 }
 

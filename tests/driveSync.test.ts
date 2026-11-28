@@ -1,7 +1,8 @@
 // @vitest-environment happy-dom
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { convertData } from "../src/model/units";
-import { openBackup, cloudData, squat, workoutLog } from "./driveSyncSteps";
+import { cloudData, squat, workoutLog } from "./fixtures/driveSync";
+import { DriveSyncSteps } from "./steps/driveSync";
 
 afterEach(() => {
   vi.unstubAllGlobals();
@@ -11,7 +12,7 @@ afterEach(() => {
 
 describe("Backup & restore with Google Drive", () => {
   it("creates a private backup and updates it automatically after a local edit", async () => {
-    const backup = openBackup(cloudData());
+    const backup = new DriveSyncSteps(cloudData());
     await backup.connect();
     expect(backup.online().plans[0]?.name).toBe("Training plan");
 
@@ -21,7 +22,7 @@ describe("Backup & restore with Google Drive", () => {
   });
 
   it("loads the online library on an untouched device without duplicating the starter plans", async () => {
-    const backup = openBackup(undefined, cloudData());
+    const backup = new DriveSyncSteps(undefined, cloudData());
 
     await backup.connect();
 
@@ -29,7 +30,7 @@ describe("Backup & restore with Google Drive", () => {
   });
 
   it("keeps the original starter plans when a device trains offline after its first backup", async () => {
-    const backup = openBackup(undefined);
+    const backup = new DriveSyncSteps(undefined);
     await backup.connect();
     const planIds = backup.online().plans.map(({ id }) => id);
 
@@ -45,7 +46,7 @@ describe("Backup & restore with Google Drive", () => {
     const data = cloudData();
     const workout = workoutLog("finished-workout", 10);
     data.history = [workout];
-    const backup = openBackup(data, data);
+    const backup = new DriveSyncSteps(data, data);
     await backup.connect();
 
     const damaged = { ...data, history: [{ ...workout, startedAt: "unreadable" }] };
@@ -62,7 +63,7 @@ describe("Backup & restore with Google Drive", () => {
     const local = cloudData();
     local.history = [workoutLog("local-workout", 10)];
     local.activeWorkout = { ...workoutLog("in-progress", 30), finishedAt: null };
-    const backup = openBackup(local, online);
+    const backup = new DriveSyncSteps(local, online);
 
     await backup.connect();
 
@@ -74,7 +75,7 @@ describe("Backup & restore with Google Drive", () => {
   });
 
   it("shows both names before replacing a plan changed online and locally", async () => {
-    const backup = openBackup(cloudData(), cloudData());
+    const backup = new DriveSyncSteps(cloudData(), cloudData());
     await backup.connect();
     backup.changeLocalPlan("Local plan");
     backup.changeOnlinePlan("Online plan");
@@ -92,7 +93,7 @@ describe("Backup & restore with Google Drive", () => {
   });
 
   it("pauses when the online plan changes between the pull and upload", async () => {
-    const backup = openBackup(cloudData(), cloudData());
+    const backup = new DriveSyncSteps(cloudData(), cloudData());
     await backup.connect();
     backup.changeLocalPlan("Local plan");
     backup.changeOnlinePlanDuringNextSync("Just uploaded on another device");
@@ -104,7 +105,7 @@ describe("Backup & restore with Google Drive", () => {
   });
 
   it("combines workouts when both devices publish from the same backup at the same time", async () => {
-    const backup = openBackup(cloudData(), cloudData());
+    const backup = new DriveSyncSteps(cloudData(), cloudData());
     await backup.connect();
     backup.recordLocalWorkout(workoutLog("local-workout", 10));
     backup.recordOnlineWorkoutDuringNextUpload(workoutLog("online-workout", 20));
@@ -117,7 +118,7 @@ describe("Backup & restore with Google Drive", () => {
   });
 
   it("loads both overlapping workouts on a new device even after the publishing device closes", async () => {
-    const backup = openBackup(cloudData(), cloudData());
+    const backup = new DriveSyncSteps(cloudData(), cloudData());
     await backup.connect();
     backup.recordLocalWorkout(workoutLog("local-workout", 10));
     backup.recordOnlineWorkoutDuringNextUpload(workoutLog("online-workout", 20));
@@ -132,7 +133,7 @@ describe("Backup & restore with Google Drive", () => {
   it("keeps workouts from both devices when they create their first backups at the same time", async () => {
     const local = cloudData();
     local.history = [workoutLog("local-workout", 10)];
-    const backup = openBackup(local);
+    const backup = new DriveSyncSteps(local);
     backup.recordOnlineWorkoutDuringNextUpload(workoutLog("online-workout", 20));
     await backup.connect();
 
@@ -143,7 +144,7 @@ describe("Backup & restore with Google Drive", () => {
   });
 
   it("keeps a workout deletion when overlapping uploads share two earlier backups", async () => {
-    const backup = openBackup(undefined);
+    const backup = new DriveSyncSteps(undefined);
     const data = cloudData();
     const base = backup.seedOnlineBackup(data);
     const first = workoutLog("first-workout", 10);
@@ -163,7 +164,7 @@ describe("Backup & restore with Google Drive", () => {
   it("shows both target rep values in a settings conflict even when auto-increment is off", async () => {
     const data = cloudData();
     data.settings.increment.enabled = false;
-    const backup = openBackup(data, data);
+    const backup = new DriveSyncSteps(data, data);
     await backup.connect();
     backup.editLocal((local) => void (local.settings.increment.targetReps = 9));
     backup.editOnline((online) => void (online.settings.increment.targetReps = 7));
@@ -180,7 +181,7 @@ describe("Backup & restore with Google Drive", () => {
     online.exercises = [squat(65)];
     const local = cloudData();
     local.exercises = [squat(80)];
-    const backup = openBackup(local, online);
+    const backup = new DriveSyncSteps(local, online);
 
     await backup.connect("Review conflict");
     backup.click("Review conflict");
@@ -192,7 +193,7 @@ describe("Backup & restore with Google Drive", () => {
   it("distinguishes same-name exercises when resolving conflicting plan edits", async () => {
     const data = cloudData();
     data.exercises = [{ ...squat(80), id: "squat-80" }, { ...squat(100), id: "squat-100" }];
-    const backup = openBackup(data, data);
+    const backup = new DriveSyncSteps(data, data);
     await backup.connect();
     backup.editOnline((online) => void (online.plans[0]!.days[0]!.slots = [["squat-80"]]));
     backup.editLocal((local) => void (local.plans[0]!.days[0]!.slots = [["squat-100"]]));
@@ -207,7 +208,7 @@ describe("Backup & restore with Google Drive", () => {
   it("asks which exercise increment to keep when only one device switched units", async () => {
     const data = cloudData();
     data.exercises = [squat(60)];
-    const backup = openBackup(data, data);
+    const backup = new DriveSyncSteps(data, data);
     await backup.connect();
     backup.editLocal((local) => {
       convertData(local, "lbs");
@@ -231,7 +232,7 @@ describe("Backup & restore with Google Drive", () => {
     const data = cloudData();
     data.plans.push({ id: "second-plan", name: "Second plan", mode: "fixed", days: [] });
     data.defaultPlanId = null;
-    const backup = openBackup(data, data);
+    const backup = new DriveSyncSteps(data, data);
     await backup.connect();
 
     backup.reload();
@@ -245,7 +246,7 @@ describe("Backup & restore with Google Drive", () => {
     const data = cloudData();
     data.exercises = [squat(10.25)];
     data.history = [workoutLog("finished-workout", 10, 10.25)];
-    const backup = openBackup(data, data);
+    const backup = new DriveSyncSteps(data, data);
     await backup.connect();
     backup.editOnline((online) => convertData(online, "lbs"));
     backup.editLocal((local) => void (local.settings.defaultSets = 6));
@@ -268,7 +269,7 @@ describe("Backup & restore with Google Drive", () => {
     const local = cloudData();
     local.plans[0]!.name = "Local plan library";
     local.history = [workoutLog("local-workout", 10)];
-    const backup = openBackup(local, online);
+    const backup = new DriveSyncSteps(local, online);
 
     await backup.connect("Review conflict");
     backup.click("Review conflict");

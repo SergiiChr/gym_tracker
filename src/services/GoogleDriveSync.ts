@@ -222,12 +222,12 @@ export class GoogleDriveSync {
       return data;
     };
     const merge = (
-      head: DriveBackup, base: MergedBase | undefined, online: DriveData, here: DriveData, used: boolean,
+      head: DriveBackup, base: MergedBase | undefined, online: DriveData, local: DriveData, hasLocalData: boolean,
     ) => {
       const prefix = `${head.id}/`;
       const scoped = new Map([...choices].filter(([key]) => key.startsWith(prefix))
         .map(([key, side]) => [key.slice(prefix.length), side]));
-      const result = mergeDriveData(base?.data, online, here, used, scoped, base?.unresolved);
+      const result = mergeDriveData(base?.data, online, local, hasLocalData, scoped, base?.unresolved);
       const conflicts = result.conflicts.map((conflict) => ({ ...conflict, key: prefix + conflict.key }));
       return { ...result, conflicts };
     };

@@ -47,20 +47,21 @@ export class Store {
   /** Null when the saved data was read in full or there was none. */
   unread: UnreadData | null = null;
 
-  private saved = false;
-  private saveSucceeded = true;
+  #hasLocalData = false;
+  #lastSaveSucceeded = true;
   private readonly saveListeners = new Set<() => void>();
 
   constructor(private readonly storage: KeyValueStorage) {
     this.data = this.load();
   }
 
+  /** True once data was loaded from or saved to this device, rather than only generated from presets. */
   get hasLocalData(): boolean {
-    return this.saved;
+    return this.#hasLocalData;
   }
 
   get lastSaveSucceeded(): boolean {
-    return this.saveSucceeded;
+    return this.#lastSaveSucceeded;
   }
 
   onSave(listener: () => void): () => void {
@@ -70,12 +71,12 @@ export class Store {
 
   /** A failed write (storage full or blocked) is logged and the data stays in memory; the next save tries again. */
   save(): void {
-    this.saved = true;
+    this.#hasLocalData = true;
     try {
       this.storage.setItem(STORAGE_KEY, JSON.stringify(this.data));
-      this.saveSucceeded = true;
+      this.#lastSaveSucceeded = true;
     } catch (error) {
-      this.saveSucceeded = false;
+      this.#lastSaveSucceeded = false;
       log.error("Couldn't save data", error);
     }
     for (const listener of this.saveListeners) listener();
@@ -137,7 +138,7 @@ export class Store {
         log.error("Some saved data couldn't be read and was left out", problems.join("\n"));
         this.keepUnreadCopy(raw, "part");
       }
-      this.saved = true;
+      this.#hasLocalData = true;
       return data;
     } catch (error) {
       log.error("Couldn't read saved data, starting from presets", error);

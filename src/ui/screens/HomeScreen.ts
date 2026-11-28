@@ -7,6 +7,7 @@ import { ICONS } from "../icons";
 import type { Screen } from "../Router";
 
 export class HomeScreen implements Screen {
+  readonly acceptsSyncedData = true;
   constructor(private readonly app: App) {}
 
   render(): HTMLElement {

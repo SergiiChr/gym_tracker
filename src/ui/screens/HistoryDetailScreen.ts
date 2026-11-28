@@ -8,6 +8,7 @@ import { formatDate } from "../format";
 import type { Screen } from "../Router";
 
 export class HistoryDetailScreen implements Screen {
+  readonly acceptsSyncedData = true;
   /** `finished` shows the summary right after a workout, with a way home instead of back to history. */
   constructor(
     private readonly app: App,

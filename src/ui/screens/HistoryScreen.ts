@@ -6,6 +6,7 @@ import { formatDate } from "../format";
 import type { Screen } from "../Router";
 
 export class HistoryScreen implements Screen {
+  readonly acceptsSyncedData = true;
   constructor(private readonly app: App) {}
 
   render(): HTMLElement {

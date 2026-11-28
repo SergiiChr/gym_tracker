@@ -36,11 +36,7 @@ const drive = driveClientId && location.origin !== "null"
 const app = new App(store, router, drive);
 
 function canApplyDriveData(): boolean {
-  const path = location.hash.slice(1) || "/";
-  const readsData = ["/", "/settings/backup", "/history", "/plans", "/exercises"].includes(path)
-    || /^\/(?:finished|history)\/[^/]+$/.test(path);
-  return readsData
-    && !document.querySelector("dialog[open]");
+  return router.screen?.acceptsSyncedData === true && !document.querySelector("dialog[open]");
 }
 
 if (drive) {
