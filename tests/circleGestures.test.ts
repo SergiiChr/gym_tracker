@@ -99,6 +99,16 @@ describe("set circle taps and holds", () => {
     expect(state(set)).toBe("5");
   });
 
+  it("cancels the hold when the mouse leaves the circle", () => {
+    const { circle, set } = setup();
+    tap(circle);
+    circle.dispatchEvent(new PointerEvent("pointerdown", { pointerType: "mouse" }));
+    vi.advanceTimersByTime(1000);
+    circle.dispatchEvent(new PointerEvent("pointerleave", { pointerType: "mouse" }));
+    vi.advanceTimersByTime(2000);
+    expect(state(set)).toBe("5");
+  });
+
   it("takes taps normally right after a hold", () => {
     const { circle, set } = setup();
     tap(circle);

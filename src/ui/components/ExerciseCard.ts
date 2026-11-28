@@ -145,25 +145,26 @@ export class ExerciseCard {
     const { logged, host } = this;
     const circles = logged.sets.map((set) => {
       const prev = h("span", { className: "set-prev" });
-      const reps = h("span");
+      const face = h("span", { className: "circle-face" });
       const pop = svg(CIRCLE_POP);
       const circle = h(
         "button",
         { type: "button", className: "circle", title: "Tap to log reps; tap again for one rep less; hold to reset" },
-        reps,
+        face,
         pop,
       );
       const paint = (): void => {
-        reps.textContent = String(set.reps);
+        face.textContent = String(set.reps);
         circle.className = `circle ${set.done ? repsClass(set) : "todo"}`;
+        pop.setAttribute("class", "circle-pop");
         this.paintHint(prev, set);
       };
       onHold(circle, () => {
-        const color = set.done ? getComputedStyle(circle).getPropertyValue("--circle-set-color") : "";
+        const status = set.done ? repsClass(set) : undefined;
         resetSet(set);
         paint();
-        if (color) {
-          circle.style.setProperty("--circle-shard-color", color);
+        if (status) {
+          pop.setAttribute("class", `circle-pop ${status}`);
           circle.classList.add("popping");
         }
         this.changed(false);

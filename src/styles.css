@@ -633,23 +633,23 @@ select.field-input {
   height: 44px;
   border-radius: 50%;
   border: 0;
-  background: var(--fill);
+  background: transparent;
   color: var(--muted);
   font-size: 17px;
   font-weight: 600;
-  transition: transform 0.1s;
 }
 
-.circle:active {
+.circle-add:active,
+.circle:active .circle-face {
   transform: scale(0.92);
 }
 
 .circle-add {
   display: grid;
   place-items: center;
-  background: transparent;
   box-shadow: inset 0 0 0 2px var(--fill);
   color: var(--text);
+  transition: transform 0.1s;
 }
 
 .circle-add svg {
@@ -657,20 +657,35 @@ select.field-input {
   height: 18px;
 }
 
-/* The whole circle grows past the finger, then returns to its normal size if let go early. */
-.circle.holding:not(.todo) {
-  z-index: 1;
-  transform: scale(var(--circle-hold-scale));
-  transition: transform var(--hold-ms) linear;
-}
-
+.circle-face,
 .circle-pop {
   position: absolute;
   inset: 0;
+  pointer-events: none;
+  transition: transform 0.1s ease-out;
+}
+
+.circle-face {
+  display: grid;
+  place-items: center;
+  border-radius: inherit;
+  background: var(--circle-set-fill, var(--fill));
+}
+
+/* The face and cracks can grow past the finger without moving the button's touch area. */
+.circle.holding:not(.todo) {
+  z-index: 1;
+}
+
+.circle.holding:not(.todo) :is(.circle-face, .circle-pop) {
+  transform: scale(var(--circle-hold-scale));
+  transition: transform var(--hold-ms) cubic-bezier(0.24, 0.4, 0.57, 0.9);
+}
+
+.circle-pop {
   width: 100%;
   height: 100%;
   overflow: visible;
-  pointer-events: none;
 }
 
 .circle-crack {
@@ -684,12 +699,13 @@ select.field-input {
   stroke-dashoffset: 1;
 }
 
-.circle.partial .circle-crack {
+:is(.circle, .circle-pop).partial .circle-crack {
   stroke: var(--circle-set-color);
 }
 
 .circle.holding:not(.todo) .circle-crack {
-  animation: circle-crack calc(var(--hold-ms) * 0.38) ease-out calc(var(--hold-ms) * 0.62) both;
+  animation: circle-crack calc(var(--hold-ms) * (1 - var(--crack-start))) ease-out
+    calc(var(--hold-ms) * var(--crack-start)) both;
 }
 
 @keyframes circle-crack {
@@ -698,73 +714,125 @@ select.field-input {
 }
 
 .circle.popping {
-  --circle-pop-ms: 460ms;
+  --circle-impact-ms: 55ms;
+  --circle-flight-ms: 420ms;
   z-index: 1;
   overflow: visible;
-  transform: none;
-  transition: none;
 }
 
+.circle.popping .circle-face {
+  transition: none;
+  animation: circle-settle var(--circle-flight-ms) ease-out var(--circle-impact-ms) both;
+}
+
+/* Keep the cracked silhouette for the first beat, then let the pieces carry on as the reset face settles. */
 .circle.popping .circle-pop {
   transform: scale(var(--circle-hold-scale));
-  animation: circle-pop var(--circle-pop-ms) ease-in both;
+  transition: none;
+  animation: circle-pop var(--circle-flight-ms) ease-in var(--circle-impact-ms) both;
+}
+
+.circle.popping .circle-crack {
+  animation: circle-impact var(--circle-impact-ms) step-end;
 }
 
 .circle-shard {
   visibility: hidden;
-  fill: var(--circle-shard-color);
+  fill: var(--circle-set-color);
   transform-box: fill-box;
   transform-origin: center;
 }
 
 .circle.popping .circle-shard {
   visibility: visible;
-  animation: circle-shard var(--circle-pop-ms) cubic-bezier(0.16, 0.75, 0.31, 1) both;
+  animation: circle-shard var(--circle-flight-ms) linear var(--circle-impact-ms) both;
+}
+
+@keyframes circle-impact {
+  from { opacity: 1; stroke-dashoffset: 0; }
+  to { opacity: 0; stroke-dashoffset: 0; }
 }
 
 @keyframes circle-pop {
-  0%, 35% { opacity: 1; }
+  0%, 45% { opacity: 1; }
   100% { opacity: 0; }
 }
 
 @keyframes circle-shard {
-  to { transform: translate(var(--shard-x), var(--shard-y)) rotate(var(--shard-turn)) scale(0.36); }
+  from {
+    transform: translate(0, 0) rotate(0) scale(1);
+    animation-timing-function: cubic-bezier(0.1, 0.55, 0.35, 1);
+  }
+  34% {
+    transform: translate(calc(var(--shard-x) * 0.62), calc(var(--shard-y) * 0.56))
+      rotate(calc(var(--shard-turn) * 0.4)) scale(1);
+  }
+  to {
+    transform: translate(var(--shard-x), calc(var(--shard-y) + 20px)) rotate(var(--shard-turn)) scale(0.68);
+  }
+}
+
+@keyframes circle-settle {
+  from { transform: scale(0.84); }
+  30% { transform: scale(1.055); }
+  65%, to { transform: none; }
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .circle.holding:not(.todo) {
+  .circle.holding:not(.todo) :is(.circle-face, .circle-pop) {
     transform: none;
     transition: none;
   }
 
   .circle.holding:not(.todo) .circle-crack,
+  .circle.popping .circle-crack,
   .circle.popping .circle-shard {
     visibility: hidden;
     animation: none;
   }
 
+  .circle.popping .circle-face {
+    animation: none;
+  }
+
   .circle.popping {
-    --circle-pop-ms: 0.01s;
+    --circle-impact-ms: 0ms;
+    --circle-flight-ms: 0.01s;
   }
 }
 
-.circle.done {
+:is(.circle, .circle-pop).done {
   --circle-set-color: var(--green);
-  background: var(--circle-set-color);
+}
+
+:is(.circle, .circle-pop).short {
+  --circle-set-color: var(--yellow);
+}
+
+:is(.circle, .circle-pop).partial {
+  --circle-set-color: var(--red);
+}
+
+.circle.done,
+.circle.short {
+  --circle-set-fill: var(--circle-set-color);
+}
+
+.circle.done {
   color: #fff;
 }
 
 .circle.short {
-  --circle-set-color: var(--yellow);
-  background: var(--circle-set-color);
   color: #000;
 }
 
 .circle.partial {
-  --circle-set-color: var(--red);
-  background: transparent;
-  box-shadow: inset 0 0 0 3px var(--circle-set-color);
+  --circle-set-fill: transparent;
   color: var(--circle-set-color);
+}
+
+.circle.partial .circle-face {
+  box-shadow: inset 0 0 0 3px var(--circle-set-color);
 }
 
 .set-prev {

@@ -103,6 +103,7 @@ export function onHold(el: HTMLElement, action: () => void, ms = HOLD_MS): void 
     pressMs = Date.now() - downAt;
     cancel();
   });
+  el.addEventListener("pointerleave", cancel);
   el.addEventListener("pointercancel", cancel);
   el.addEventListener("contextmenu", (e) => e.preventDefault());
   // Measured at release rather than here, so a keyboard click (no press) always goes through.
