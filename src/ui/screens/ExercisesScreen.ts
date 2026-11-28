@@ -21,7 +21,7 @@ export class ExercisesScreen implements Screen {
         () =>
           confirmDelete(`exercise "${exercise.name}" from all plans`, () => {
             store.deleteExercise(exercise.id);
-            this.app.commit();
+            this.app.router.render();
           }),
       ),
     );

@@ -16,7 +16,7 @@ import type { Screen } from "../Router";
 const HIGHLIGHT_MS = 1600;
 
 /**
- * Cards update their own DOM instead of the screen re-rendering, so open/closed cards, focus and the rest timer survive each tap.
+ * Cards redraw themselves so taps don't reset open cards, focus or the rest timer.
  */
 export class WorkoutScreen implements Screen {
   private readonly timer = new RestTimer(() => this.showNextSet());

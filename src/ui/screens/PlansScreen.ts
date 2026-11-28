@@ -4,7 +4,7 @@ import { swipeToDelete } from "../components/gestures";
 import { confirmDelete, emptyState, page, plusButton } from "../components/layout";
 import { group, row } from "../components/list";
 import { h, svg } from "../dom";
-import { MODE_LABELS } from "../format";
+import { LOGGING_STYLE_LABELS } from "../format";
 import { ICONS } from "../icons";
 import type { Screen } from "../Router";
 
@@ -18,7 +18,7 @@ export class PlansScreen implements Screen {
       swipeToDelete(
         row({
           title: plan.name,
-          subtitle: `${plan.days.length} days · ${MODE_LABELS[plan.mode]}`,
+          subtitle: `${plan.days.length} days · ${LOGGING_STYLE_LABELS[plan.mode]}`,
           detail: plan.id === defaultId ? h("span", { className: "star", title: "Default plan" }, svg(ICONS.star)) : undefined,
           href: `/plans/${plan.id}`,
           tip: "Edit plan. Swipe left to delete",

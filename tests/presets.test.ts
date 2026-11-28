@@ -17,25 +17,26 @@ describe("presets", () => {
 
   it("keeps the logged weights with 12/10/8 targets counted from the last set", () => {
     const data = presetData();
-    const sets = (name: string): number[][] =>
-      data.exercises.find((e) => e.name === name)!.schemes.perSet.map((s) => [s.reps, s.weight]);
-    expect(sets("Incline Dumbbell Press")).toEqual([
+    const sets = new Map(data.exercises.map((exercise) => [
+      exercise.name, exercise.schemes.perSet.map((set) => [set.reps, set.weight]),
+    ]));
+    expect(sets.get("Incline Dumbbell Press")).toEqual([
       [12, 15],
       [12, 22.5],
       [10, 27.5],
       [8, 30],
     ]);
-    expect(sets("Lateral Raise")).toEqual([
+    expect(sets.get("Lateral Raise")).toEqual([
       [12, 5],
       [10, 7.5],
       [8, 10],
     ]);
-    expect(sets("Barbell Curl")).toEqual([
+    expect(sets.get("Barbell Curl")).toEqual([
       [10, 25],
       [8, 35],
     ]);
-    expect(sets("Back Extension")).toEqual([[8, 15]]);
-    expect(sets("Ab Crunch Machine")).toEqual([[20, 47.5]]);
+    expect(sets.get("Back Extension")).toEqual([[8, 15]]);
+    expect(sets.get("Ab Crunch Machine")).toEqual([[20, 47.5]]);
     const press = data.exercises.find((e) => e.name === "Incline Dumbbell Press")!;
     expect(press.incrementLastSetOnly).toBe(true);
     expect(press.increment?.targetReps).toBe(10);
@@ -62,11 +63,11 @@ describe("presets", () => {
   it("builds Full body A/B/C with double progression and exercise groups", () => {
     const data = presetData();
     const plan = data.plans.find((p) => p.name === "Full body A/B/C")!;
-    const name = (id: string): string | undefined => data.exercises.find((e) => e.id === id)?.name;
+    const exerciseNames = new Map(data.exercises.map((exercise) => [exercise.id, exercise.name]));
     expect(plan.mode).toBe("fixed");
     expect(plan.days.map((d) => d.slots.length)).toEqual([7, 8, 9]);
-    expect(plan.days[2]?.slots[0]?.map(name)).toEqual(["Hack Squat", "Leg Press"]);
-    expect(plan.days[2]?.slots[2]?.map(name)).toEqual(["Weighted Pull-up", "Lat Pulldown"]);
+    expect(plan.days[2]?.slots[0]?.map((id) => exerciseNames.get(id))).toEqual(["Hack Squat", "Leg Press"]);
+    expect(plan.days[2]?.slots[2]?.map((id) => exerciseNames.get(id))).toEqual(["Weighted Pull-up", "Lat Pulldown"]);
     // Shared with My preset: keeps its weights there and gets the range for Same weight at its heaviest weight.
     const press = data.exercises.find((e) => e.name === "Incline Dumbbell Press")!;
     expect(press.schemes.fixed).toEqual(Array.from({ length: 3 }, () => ({ reps: 6, maxReps: 10, weight: 30 })));

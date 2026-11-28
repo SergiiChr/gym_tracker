@@ -1,9 +1,8 @@
 import { describe, expect, it } from "vitest";
-import { addPresets, presetData } from "../src/model/presets";
+import { addPresets } from "../src/model/presets";
 import { MINIMAL_BACKUP } from "../src/model/backupExample";
 import { MemoryStorage, Store } from "../src/services/Store";
-import { exerciseSummary } from "../src/ui/format";
-import { moveItem } from "../src/ui/components/gestures";
+import { activeWorkoutBackup, partlyBrokenSavedData, version1Backup, version2Backup, version3Backup, version4Backup } from "./fixtures/backups";
 
 describe("Store", () => {
   it("starts with presets and persists changes", () => {
@@ -51,21 +50,15 @@ describe("Store", () => {
     expect(store.data.plans[1]?.days[0]?.slots).toContainEqual([[...squatIds][0]]);
   });
 
-  it("upgrades version 1 data to per-mode schemes", () => {
-    const storage = new MemoryStorage();
-    const v1 = presetData() as unknown as { version: number; exercises: Record<string, unknown>[] };
-    v1.version = 1;
-    for (const e of v1.exercises) {
-      e.sets = (e.schemes as { fixed: unknown }).fixed;
-      delete e.schemes;
-    }
-    storage.setItem("gym-tracker", JSON.stringify(v1));
-    const store = new Store(storage);
-    const squat = store.data.exercises.find((e) => e.name === "Squat")!;
-    expect(store.data.version).toBe(5);
-    expect(squat.schemes.fixed).toEqual(squat.schemes.perSet);
-    expect(squat.schemes.fixed).not.toBe(squat.schemes.perSet);
-    expect("sets" in squat).toBe(false);
+  it("restores a version 1 exercise in both logging styles", () => {
+    const store = new Store(new MemoryStorage());
+    store.importJson(JSON.stringify(version1Backup));
+
+    expect(store.exercise("squat")?.schemes).toEqual({
+      fixed: [{ reps: 5, weight: 60 }],
+      perSet: [{ reps: 5, weight: 60 }],
+    });
+    expect(store.plan("p")?.days[0]?.slots).toEqual([["squat"], ["missing"]]);
   });
 
   it("imports the minimal example with defaults filled in", () => {
@@ -73,78 +66,132 @@ describe("Store", () => {
     store.importJson(MINIMAL_BACKUP);
     const [squat] = store.data.exercises;
     expect(squat?.schemes.perSet).toEqual([{ reps: 5, weight: 60 }]);
-    expect(squat?.schemes.perSet).not.toBe(squat?.schemes.fixed);
     expect(squat?.restSec).toBe(180);
     expect(store.data.defaultPlanId).toBe("plan1");
     expect(store.data.settings.unit).toBe("kg");
     expect(store.data.history).toEqual([]);
   });
 
-  it("upgrades version 2 history to done flags", () => {
+  it("rejects malformed backup fields without replacing current or saved data", () => {
     const storage = new MemoryStorage();
-    const v2 = presetData() as unknown as { version: number; history: unknown[] };
-    v2.version = 2;
-    const sets = [
-      { targetReps: 5, reps: 5, weight: 60 },
-      { targetReps: 5, reps: null, weight: 60 },
-    ];
-    v2.history = [{ id: "w", planId: "p", planName: "P", mode: "fixed", dayId: "d", dayName: "D", startedAt: 0, finishedAt: 1, exercises: [{ exerciseId: "e", name: "E", bodyweight: false, sets }] }];
-    storage.setItem("gym-tracker", JSON.stringify(v2));
-    const [log] = new Store(storage).data.history;
-    expect(log?.exercises[0]?.sets).toEqual([
+    const store = new Store(storage);
+    store.importJson(MINIMAL_BACKUP);
+    const invalid = JSON.stringify({
+      version: 5,
+      exercises: [],
+      plans: [{ id: "plan2", name: "Broken plan", days: [{ id: "dayB", name: "Day B", slots: ["squat"] }] }],
+    });
+
+    expect(() => store.importJson(invalid)).toThrow();
+    expect(store.plan("plan1")?.name).toBe("My plan");
+    expect(new Store(storage).plan("plan1")?.name).toBe("My plan");
+  });
+
+  it("loads what it can from saved data and keeps a copy of the original", () => {
+    const storage = new MemoryStorage();
+    const saved = JSON.stringify(partlyBrokenSavedData);
+    storage.setItem("gym-tracker", saved);
+    const store = new Store(storage);
+
+    expect(store.unread).toBe("part");
+    expect(store.unreadCopy()).toBe(saved);
+    expect(store.data.settings.defaultRestSec).toBe(180);
+    expect(store.exercise("squat")?.schemes).toEqual({ fixed: [{ reps: 5, weight: 60 }], perSet: [{ reps: 5, weight: 60 }] });
+    expect(store.exercise("bench")?.name).toBe("Exercise");
+    expect(store.plan("p")?.days).toEqual([{ id: "a", name: "A", slots: [["squat"], ["bench"], []] }]);
+    expect(store.data.history.map((workout) => workout.id)).toEqual(["w1"]);
+
+    store.save();
+    expect(new Store(storage).unread).toBeNull();
+  });
+
+  it("starts from presets and keeps a copy when saved data can't be read at all", () => {
+    const storage = new MemoryStorage();
+    storage.setItem("gym-tracker", '{"version":5,"exercises":[');
+    const store = new Store(storage);
+
+    expect(store.unread).toBe("all");
+    expect(store.unreadCopy()).toBe('{"version":5,"exercises":[');
+    expect(store.defaultPlan()?.name).toBe("5×5 A/B");
+  });
+
+  it("keeps only the newest copy of unread saved data until it is cleared", () => {
+    const storage = new MemoryStorage();
+    storage.setItem("gym-tracker", "first");
+    new Store(storage);
+    storage.setItem("gym-tracker", '{"version":99}');
+    const store = new Store(storage);
+
+    expect(store.unreadCopy()).toBe('{"version":99}');
+    store.clearUnreadCopy();
+    expect(store.unreadCopy()).toBeNull();
+  });
+
+  it.each([-1, 0.5])("rejects an active workout with an invalid planned-set index of %s", (planIndex) => {
+    const storage = new MemoryStorage();
+    const store = new Store(storage);
+    store.importJson(JSON.stringify(activeWorkoutBackup));
+    const invalid = structuredClone(activeWorkoutBackup);
+    invalid.activeWorkout.exercises[0]!.sets[0]!.planIndex = planIndex;
+
+    expect(() => store.importJson(JSON.stringify(invalid))).toThrow();
+    expect(store.data.activeWorkout?.exercises[0]?.sets[0]?.planIndex).toBe(0);
+    expect(new Store(storage).data.activeWorkout?.exercises[0]?.sets[0]?.planIndex).toBe(0);
+  });
+
+  it("keeps an explicitly cleared default plan when restoring a backup", () => {
+    const storage = new MemoryStorage();
+    const store = new Store(storage);
+    store.importJson(MINIMAL_BACKUP);
+    store.data.defaultPlanId = null;
+    store.save();
+
+    expect(new Store(storage).data.defaultPlanId).toBeNull();
+  });
+
+  it("restores completed and unfinished sets from a version 2 workout", () => {
+    const store = new Store(new MemoryStorage());
+    store.importJson(JSON.stringify(version2Backup));
+
+    expect(store.data.history[0]?.exercises[0]?.sets).toEqual([
       { targetReps: 5, reps: 5, weight: 60, done: true, planIndex: 0 },
       { targetReps: 5, reps: 5, weight: 60, done: false, planIndex: 1 },
     ]);
   });
 
-  it("upgrades version 3 day exercise lists to slots", () => {
-    const storage = new MemoryStorage();
-    const v3 = { version: 3, exercises: [], plans: [{ id: "p", name: "P", mode: "fixed", days: [{ id: "d", name: "D", exerciseIds: ["a", "b"] }] }] };
-    storage.setItem("gym-tracker", JSON.stringify(v3));
-    const day = new Store(storage).data.plans[0]?.days[0];
-    expect(day).toEqual({ id: "d", name: "D", slots: [["a"], ["b"]] });
-  });
-
-  it("upgrades version 4 Full body exercises without rep ranges", () => {
-    const storage = new MemoryStorage();
-    const v4 = presetData();
-    v4.version = 4;
-    const ids = new Set(v4.plans.find((p) => p.name === "Full body A/B/C")!.days.flatMap((d) => d.slots.flat()));
-    const used = v4.exercises.filter((e) => ids.has(e.id));
-    const hackSquat = used.find((e) => e.name === "Hack Squat")!;
-    hackSquat.schemes.fixed = [{ reps: 5, weight: 80 }, { reps: 5, weight: 80 }];
-    const lateralRaise = used.find((e) => e.name === "Lateral Raise")!;
-    lateralRaise.schemes.fixed = [{ reps: 15, maxReps: 25, weight: 8 }];
-    storage.setItem("gym-tracker", JSON.stringify(v4));
-    const exercises = new Store(storage).data.exercises;
-    expect(exercises.find((e) => e.name === "Hack Squat")?.schemes.fixed).toEqual([{ reps: 6, maxReps: 10, weight: 80 }, { reps: 6, maxReps: 10, weight: 80 }]);
-    expect(exercises.find((e) => e.name === "Lateral Raise")?.schemes.fixed).toEqual([{ reps: 15, maxReps: 25, weight: 8 }]);
-  });
-
-  it("round-trips export and rejects foreign JSON", () => {
+  it("restores version 3 plans with each exercise in its own slot", () => {
     const store = new Store(new MemoryStorage());
-    const json = store.exportJson();
-    store.reset();
-    store.importJson(json);
-    expect(JSON.parse(store.exportJson())).toEqual(JSON.parse(json));
-    expect(() => store.importJson('{"foo": 1}')).toThrow();
-  });
-});
+    store.importJson(JSON.stringify(version3Backup));
 
-describe("helpers", () => {
-  it("moves list items", () => {
-    const items = ["a", "b", "c"];
-    moveItem(items, 0, 2);
-    expect(items).toEqual(["b", "c", "a"]);
+    expect(store.plan("p")?.days[0]).toEqual({ id: "d", name: "Day", slots: [["squat"], ["missing"]] });
   });
 
-  it("describes set schemes", () => {
-    const data = presetData();
-    const squat = data.exercises.find((e) => e.name === "Squat")!;
-    const legPress = data.exercises.find((e) => e.name === "Leg Press")!;
-    expect(exerciseSummary(squat, "kg")).toBe("5×5 · 20 kg");
-    expect(exerciseSummary(legPress, "kg")).toBe("3×10–15 · 0 kg | 2 sets · 16/12 · 0 kg");
-    squat.schemes.perSet = [{ reps: 10, weight: 40 }];
-    expect(exerciseSummary(squat, "kg")).toBe("5×5 · 20 kg | 1×10 · 40 kg");
+  it("fills in missing rep ranges in version 4 Full body A/B/C plans", () => {
+    const store = new Store(new MemoryStorage());
+    store.importJson(JSON.stringify(version4Backup));
+
+    expect(store.exercise("hack-squat")?.schemes.fixed).toEqual([
+      { reps: 6, maxReps: 10, weight: 80 },
+      { reps: 6, maxReps: 10, weight: 80 },
+    ]);
+    expect(store.exercise("lateral-raise")?.schemes.fixed).toEqual([{ reps: 15, maxReps: 25, weight: 8 }]);
+    expect(store.exercise("hack-squat")?.schemes.perSet).toEqual([
+      { reps: 6, maxReps: 10, weight: 80 },
+      { reps: 6, maxReps: 10, weight: 80 },
+    ]);
+  });
+
+  it("moves edited weights and settings to another browser using a backup", () => {
+    const original = new Store(new MemoryStorage());
+    original.importJson(MINIMAL_BACKUP);
+    original.data.settings.defaultRestSec = 90;
+    original.exercise("squat")!.schemes.perSet[0]!.weight = 75;
+
+    const restored = new Store(new MemoryStorage());
+    restored.importJson(original.exportJson());
+
+    expect(restored.data.settings.defaultRestSec).toBe(90);
+    expect(restored.exercise("squat")?.schemes.fixed).toEqual([{ reps: 5, weight: 60 }]);
+    expect(restored.exercise("squat")?.schemes.perSet).toEqual([{ reps: 5, weight: 75 }]);
   });
 });

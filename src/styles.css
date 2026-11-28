@@ -1223,10 +1223,6 @@ select.field-input {
   color: #fff;
 }
 
-.hidden {
-  display: none;
-}
-
 .toast {
   position: fixed;
   left: 50%;

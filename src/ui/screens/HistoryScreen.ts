@@ -2,7 +2,7 @@ import type { App } from "../App";
 import { swipeToDelete } from "../components/gestures";
 import { confirmDelete, emptyState, page } from "../components/layout";
 import { group, row } from "../components/list";
-import { formatDate } from "../dom";
+import { formatDate } from "../format";
 import type { Screen } from "../Router";
 
 export class HistoryScreen implements Screen {

@@ -1,5 +1,5 @@
-// Inlines the Vite build into one self-contained index.html, for hosts where a single file upload is easiest (tiiny.host).
-// Run after `vite build`; output goes to dist-single/.
+// Inlines the Vite build into one self-contained index.html under dist-single/.
+// Run after `vite build`.
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 
 const dist = new URL("../dist/", import.meta.url);

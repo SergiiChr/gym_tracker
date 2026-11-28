@@ -20,7 +20,7 @@ export interface SheetAction {
 
 interface SheetOptions {
   subtitle?: string;
-  /** Adds a search field that fuzzy-filters the choices by label; the sheet then gets a close button and full height. */
+  /** Adds a search field, a close button and a full-height layout. */
   searchPlaceholder?: string;
 }
 
@@ -39,11 +39,15 @@ const DISMISS_DRAG_PX = 80;
 /** Native <dialog> that closes on a backdrop tap and removes itself once closed. */
 function modal(className: string, ...content: Child[]): HTMLDialogElement {
   const dialog = h("dialog", { className }, ...content);
+  const navigation = new AbortController();
   // Clicking the backdrop targets the dialog itself.
   dialog.addEventListener("click", (e) => e.target === dialog && dialog.close());
-  dialog.addEventListener("close", () => dialog.remove());
+  dialog.addEventListener("close", () => {
+    navigation.abort();
+    dialog.remove();
+  }, { once: true });
   // A back swipe changes the screen underneath, so the popup's actions would apply to the wrong page.
-  window.addEventListener("hashchange", () => dialog.close(), { once: true });
+  window.addEventListener("hashchange", () => dialog.close(), { once: true, signal: navigation.signal });
   document.body.append(dialog);
   dialog.showModal();
   return dialog;

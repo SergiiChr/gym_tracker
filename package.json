@@ -6,13 +6,14 @@
   "license": "GPL-3.0",
   "scripts": {
     "dev": "vite",
-    "build": "tsc --noEmit && vite build",
+    "build": "npm run check && vite build",
     "build:single": "npm run build && node scripts/build-single.mjs",
-    "check": "tsc --noEmit",
+    "check": "tsc --noEmit && tsc --noEmit -p tsconfig.node.json",
     "test": "vitest run",
     "preview": "vite preview"
   },
   "devDependencies": {
+    "@types/node": "^26.6.3",
     "happy-dom": "^20.14.5",
     "typescript": "^7.0.2",
     "vite": "^8.3.0",
