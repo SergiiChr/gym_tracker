@@ -1,22 +1,22 @@
 # Gym Tracker
 
 Single page workout tracker.
-Runs fully in the browser; data is kept in `localStorage`, no backend and no running costs.
+The app runs fully in the browser and keeps its data in `localStorage`. There is no backend.
 
 ## Features
 
 - Plans with days, drag to reorder, swipe to delete.
-- Two logging styles per plan:
-  - **Same weight**: one weight per exercise, tap circles to log reps.
-  - **Weight per set**: reps and weight for every set (pyramids, top sets).
+- Each plan uses one of two logging styles.
+  - **Same weight** uses one weight per exercise. Tap circles to log reps.
+  - **Weight per set** lets you enter reps and weight for every set, including pyramids and top sets.
 - Exercises are shared between days and plans, so progress carries over.
-  Each exercise keeps separate sets and weights per logging style, so a plan can switch style without duplicating exercises.
+  Each exercise tracks both logging styles separately, so switching styles does not duplicate exercises.
 - Auto-increment with global rules and per-exercise overrides (step, target reps, last set only).
 - Double progression: sets have a rep range (like 3×6–10) and the weight goes up once every set reaches the top.
-- Exercise groups: alternatives that act as one exercise in a workout; swap between them with ⟳, only the one done is saved.
-- A card with every set done folds away after a 3 second countdown, shown as a stick figure running to a finish line; changing reps knocks him down and restarts it.
+- An exercise group offers alternatives for one workout slot. Swap with ⟳. Only the exercise you do is saved.
+- When every set is done, a runner counts down to folding the card. Changing reps restarts the countdown.
 - Rest timer, workout history with duration, kg/lbs, JSON backup export/import.
-- Presets: 5×5 A/B, HIT 4-day split and Full body A/B/C.
+- Preset plans include My preset, 5×5 A/B, HIT 4-day split, and Full body A/B/C.
 - Tooltips on hover, or on long press on touch screens.
 
 ## Development
@@ -26,18 +26,18 @@ Requires Node 22+.
 ```sh
 npm install
 npm run dev      # local dev server with hot reload
-npm test         # unit tests (vitest)
+npm test         # unit tests and rendered screen tests
 npm run build    # type-check and build the static site into dist/
 npm run build:single  # same, plus one self-contained file in dist-single/
 ```
 
 ## Code layout
 
-- `src/model` – data types, presets, unit conversion.
+- `src/model` – data types, backup parsing and migration, presets, and weight conversion.
 - `src/services` – storage and workout/progression logic, no DOM access (unit tested).
 - `src/ui` – router, reusable components and one class per screen.
 - `src/vendor` – dropped-in packages with their own docs, like the `<finish-runner>` web component.
-- `tests` – unit tests.
+- `tests` – model, service and screen tests. Shared data and test steps live in `fixtures` and `steps`.
 
 ## Hosting
 
@@ -47,12 +47,12 @@ The build uses relative paths, so it runs from any static host.
 One-time setup: repo Settings → Pages → Source: "GitHub Actions".
 The site is then at `https://<user>.github.io/gym_tracker/`.
 
-**Single file** (tiiny.host or any host that takes one file): `npm run build:single` writes a self-contained `dist-single/index.html` with scripts, styles and icons inlined.
-Pull request CI also builds it: download the `gym-tracker-single-file` artifact from the run page.
+**Single file**. Run `npm run build:single` to write `dist-single/index.html` with scripts, styles and icons inlined.
+The pull request checks also attach it as the `gym-tracker-single-file` artifact.
 
 On a phone, open the site and use "Add to Home Screen" for a full screen app look.
 On iPhone this also keeps the data safe: Safari deletes storage of websites not visited for 7 days, but not of Home Screen apps.
 The Home Screen app and the Safari tab keep separate data.
 
 Data lives in the browser it was entered in.
-Use Settings → Export data for backups or to move to another device.
+Use Settings → Backup & restore → Export data to make a backup or move to another device.

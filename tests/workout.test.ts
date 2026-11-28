@@ -1,9 +1,22 @@
 import { describe, expect, it } from "vitest";
 import { newExercise } from "../src/model/presets";
 import { addPlannedSet, addSet, applyOrderToDay, createWorkout, cycleReps, finishWorkout, hasUnfinishedSets, isComplete, logExercise, previousSet, removePlannedSet, resetSet, swapExercise } from "../src/services/workout";
-import { sampleData } from "./helpers";
+import { sampleData } from "./fixtures/workout";
 
 describe("workout", () => {
+  it("opens and updates the first exercise when saved entries share its ID", () => {
+    const { data, plan, squat } = sampleData();
+    data.exercises.push({ ...squat, name: "Other squat", schemes: structuredClone(squat.schemes) });
+
+    const workout = createWorkout(data, plan, plan.days[0]!);
+    const logged = workout.exercises[0]!;
+    expect(logged.name).toBe("Squat");
+    Object.assign(logged.sets[0]!, { done: true, weight: 110 });
+    finishWorkout(data, workout);
+
+    expect(createWorkout(data, plan, plan.days[0]!).exercises[0]?.sets[0]?.weight).toBe(110);
+  });
+
   it("prefills sets from the exercise, not yet done", () => {
     const { data, plan } = sampleData();
     const workout = createWorkout(data, plan, plan.days[0]!);

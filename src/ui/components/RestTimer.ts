@@ -1,8 +1,13 @@
 import { h } from "../dom";
 
-/** Countdown bar shown after a set is logged. A tap calls `onTap`; it hides the bar only once rest is over. */
+/** Shows the countdown after a set. Tapping jumps to the next set and dismisses the bar once rest is over. */
 export class RestTimer {
-  readonly element = h("button", { type: "button", className: "rest-timer hidden", title: "Rest timer. Tap to go to the next set" });
+  readonly element = h("button", {
+    type: "button",
+    className: "rest-timer",
+    hidden: true,
+    title: "Rest timer. Tap to go to the next set",
+  });
   private endsAt = 0;
   private interval: number | undefined;
 
@@ -14,9 +19,10 @@ export class RestTimer {
   }
 
   start(seconds: number): void {
-    if (seconds <= 0) return;
+    if (seconds <= 0) return this.stop();
     this.endsAt = Date.now() + seconds * 1000;
-    this.element.classList.remove("hidden", "done");
+    this.element.hidden = false;
+    this.element.classList.remove("done");
     window.clearInterval(this.interval);
     this.interval = window.setInterval(() => this.tick(), 250);
     this.tick();
@@ -24,7 +30,7 @@ export class RestTimer {
 
   stop(): void {
     window.clearInterval(this.interval);
-    this.element.classList.add("hidden");
+    this.element.hidden = true;
   }
 
   private tick(): void {

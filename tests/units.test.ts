@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { convertData, convertWeight, formatWeight } from "../src/model/units";
-import { sampleData } from "./helpers";
+import { sampleData } from "./fixtures/workout";
 
 describe("units", () => {
   it("converts and rounds to loadable weights", () => {

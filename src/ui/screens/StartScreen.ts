@@ -4,7 +4,7 @@ import type { App } from "../App";
 import { bottomButton, emptyState, navButton, page } from "../components/layout";
 import { group, row } from "../components/list";
 import { h } from "../dom";
-import { MODE_LABELS } from "../format";
+import { LOGGING_STYLE_LABELS } from "../format";
 import { actionSheet, confirmDialog } from "../components/popups";
 import type { Screen } from "../Router";
 
@@ -44,7 +44,7 @@ export class StartScreen implements Screen {
     return h(
       "div",
       {},
-      page("Start workout", { back: "/", action: changePlan }, group(`${plan.name} · ${MODE_LABELS[plan.mode]}`, rows, "Next day in order is pre-selected.")),
+      page("Start workout", { back: "/", action: changePlan }, group(`${plan.name} · ${LOGGING_STYLE_LABELS[plan.mode]}`, rows, "Next day in order is pre-selected.")),
       startButton,
     );
   }
@@ -56,7 +56,7 @@ export class StartScreen implements Screen {
       "Workout plan",
       store.data.plans.map((p) => ({
         label: p.name,
-        subtitle: `${p.days.length} days · ${MODE_LABELS[p.mode]}`,
+        subtitle: `${p.days.length} days · ${LOGGING_STYLE_LABELS[p.mode]}`,
         selected: p.id === current,
         onSelect: () => {
           store.data.defaultPlanId = p.id;

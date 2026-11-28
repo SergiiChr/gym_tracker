@@ -22,7 +22,7 @@ export interface CardHost {
   exercise(logged: LoggedExercise): Exercise | undefined;
   /** Name of the plan day the exercise can be removed from permanently; undefined when the day no longer has it. */
   planDay(logged: LoggedExercise): string | undefined;
-  /** Drops the exercise from the workout data, and from the plan day too when `permanent`; the card removes its own element. */
+  /** Removes the exercise from the workout and from the plan day when `permanent` is true. */
   remove(logged: LoggedExercise, permanent: boolean): void;
   /** Every exercise of the logged exercise's group, itself included. */
   alternatives(logged: LoggedExercise): Exercise[];
@@ -39,13 +39,13 @@ const FOLD_MS = 220;
 /** Long, so a set isn't reset by a hold meant as a tap; the number erases over the same time. */
 export const RESET_HOLD_MS = 3000;
 const FLIP_MS = 260;
-/** The title turns like a drum rolling toward the viewer: the old one goes down and away, the next one comes over the top. */
+/** The old title rolls down and away. The next title comes over the top. */
 const FLIP_OUT = "perspective(400px) translateY(60%) rotateX(-90deg)";
 const FLIP_IN = "perspective(400px) translateY(-60%) rotateX(90deg)";
 
 /**
- * One exercise in a running workout. Changes to its sets only touch this workout, not the plan.
- * Unfinished sets carry the `todo` class and a card with any done set the `started` class, so the screen can find the next set.
+ * One exercise in a running workout. Set changes can also be saved to the plan.
+ * The screen uses `todo` to find unfinished sets and `started` to give exercises in progress priority.
  */
 export class ExerciseCard {
   readonly element: HTMLDetailsElement;
@@ -109,7 +109,7 @@ export class ExerciseCard {
 
   /**
    * Called after any change to a set's state.
-   * Once every set is done the runner counts down to folding the card; a further change knocks him down and restarts it.
+   * The runner starts the countdown when all sets are done. Changing reps restarts it.
    */
   private changed(becameDone: boolean): void {
     this.host.save();
@@ -145,11 +145,13 @@ export class ExerciseCard {
     const { logged, host } = this;
     const circles = logged.sets.map((set) => {
       const prev = h("span", { className: "set-prev" });
+      const previousSet = host.previous(logged, set);
       const circle = h("button", { type: "button", className: "circle", title: "Tap to log reps; tap again for one rep less; hold to reset" });
       const paint = (): void => {
         circle.replaceChildren(h("span", { className: "circle-reps" }, set.reps));
         circle.className = `circle ${set.done ? repsClass(set) : "todo"}`;
-        this.paintHint(prev, set);
+        circle.ariaPressed = String(set.done);
+        this.paintHint(prev, set, previousSet);
       };
       onHold(circle, () => {
         resetSet(set);
@@ -207,6 +209,7 @@ export class ExerciseCard {
     );
     const rows = logged.sets.map((set, i) => {
       const last = h("span", { className: "set-last" });
+      const previousSet = host.previous(logged, set);
       const check = h("button", { type: "button", className: "set-check", ariaLabel: "Done" }, svg(ICONS.check));
       // Editing numbers doesn't complete the set: it's often done ahead of the set. Only the checkbox does.
       const reps = numberInput({
@@ -238,10 +241,11 @@ export class ExerciseCard {
       const paint = (): void => {
         reps.className = `num-cell ${set.done ? repsClass(set) : ""}`;
         check.classList.toggle("on", set.done);
+        check.ariaPressed = String(set.done);
         check.title = set.done ? "Done. Tap to undo" : "Mark set as done";
         li.classList.toggle("todo", !set.done);
         li.classList.toggle("done", set.done);
-        this.paintLast(last, set);
+        this.paintLast(last, set, previousSet);
       };
       check.addEventListener("click", () => {
         set.done = !set.done;
@@ -382,8 +386,7 @@ export class ExerciseCard {
   }
 
   /** Last time's reps under a circle; green ↑ when today's weight is higher. */
-  private paintHint(el: HTMLElement, set: LoggedSet): void {
-    const prev = this.host.previous(this.logged, set);
+  private paintHint(el: HTMLElement, set: LoggedSet, prev: LoggedSet | undefined): void {
     const up = prev !== undefined && !this.logged.bodyweight && set.weight > prev.weight;
     el.classList.toggle("up", up);
     el.title = up ? "Weight is up since last time" : "Reps from last workout";
@@ -391,8 +394,7 @@ export class ExerciseCard {
   }
 
   /** Last time's weight × reps for this planned set; green ↑ when today's weight is higher. */
-  private paintLast(el: HTMLElement, set: LoggedSet): void {
-    const prev = this.host.previous(this.logged, set);
+  private paintLast(el: HTMLElement, set: LoggedSet, prev: LoggedSet | undefined): void {
     const up = prev !== undefined && !this.logged.bodyweight && set.weight > prev.weight;
     el.classList.toggle("up", up);
     el.title = up ? "Weight is up since last time" : "Last workout";
@@ -401,7 +403,7 @@ export class ExerciseCard {
   }
 }
 
-/** Resolves when the animation ends; the next step runs before the browser paints the end state, so nothing flickers. */
+/** Waits for the animation to finish so the next step runs before the browser paints. */
 function play(el: Element, keyframes: Keyframe[], duration: number, direction: PlaybackDirection = "normal"): Promise<unknown> {
   if (matchMedia("(prefers-reduced-motion: reduce)").matches) return Promise.resolve();
   return el.animate(keyframes, { duration, direction, easing: "ease-in-out" }).finished;
