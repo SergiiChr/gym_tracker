@@ -26,7 +26,7 @@ Requires Node 22+.
 ```sh
 npm install
 npm run dev      # local dev server with hot reload
-npm test         # unit tests and rendered workout-screen tests
+npm test         # unit tests and rendered screen tests
 npm run build    # type-check and build the static site into dist/
 npm run build:single  # same, plus one self-contained file in dist-single/
 ```
@@ -37,7 +37,7 @@ npm run build:single  # same, plus one self-contained file in dist-single/
 - `src/services` – storage and workout/progression logic, no DOM access (unit tested).
 - `src/ui` – router, reusable components and one class per screen.
 - `src/vendor` – dropped-in packages with their own docs, like the `<finish-runner>` web component.
-- `tests` – model, service, and workout UI tests. Shared data and test steps live in `fixtures` and `steps`.
+- `tests` – model, service and screen tests. Shared data and test steps live in `fixtures` and `steps`.
 
 ## Hosting
 

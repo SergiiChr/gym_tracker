@@ -98,7 +98,7 @@ describe("Store", () => {
     expect(store.data.settings.defaultRestSec).toBe(180);
     expect(store.exercise("squat")?.schemes).toEqual({ fixed: [{ reps: 5, weight: 60 }], perSet: [{ reps: 5, weight: 60 }] });
     expect(store.exercise("bench")?.name).toBe("Exercise");
-    expect(store.plan("p")?.days).toEqual([{ id: "a", name: "A", slots: [["squat"], ["bench"]] }]);
+    expect(store.plan("p")?.days).toEqual([{ id: "a", name: "A", slots: [["squat"], ["bench"], []] }]);
     expect(store.data.history.map((workout) => workout.id)).toEqual(["w1"]);
 
     store.save();

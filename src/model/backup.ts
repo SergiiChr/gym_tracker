@@ -184,7 +184,6 @@ function migrateFullBodyRepRanges(exercises: BackupExercise[], plans: Plan[]): v
   }
 }
 
-/** Slots left empty by skipped exercise IDs are dropped. */
 function readDay(r: Reader, value: unknown, at: string): PlanDay {
   const day = readObject(value);
   const exerciseId = (id: unknown, idAt: string): string => r.required(idAt, () => readString(id));
@@ -194,7 +193,7 @@ function readDay(r: Reader, value: unknown, at: string): PlanDay {
   return {
     id: r.required(`${at}.id`, () => readString(day.id)),
     name: r.required(`${at}.name`, () => readString(day.name)),
-    slots: slots.filter((slot) => slot.length > 0),
+    slots,
   };
 }
 
