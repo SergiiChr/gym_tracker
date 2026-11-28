@@ -4,12 +4,13 @@ import {
 import { migrate, withDefaults } from "../model/migrate";
 import type { AppData } from "../model/types";
 import { convertData } from "../model/units";
-import { DriveRequestError, GoogleDrive, type DriveBackup } from "./GoogleDrive";
+import { DRIVE_REQUEST_TIMEOUT_MS, DriveRequestError, GoogleDrive, stringIds, type DriveBackup } from "./GoogleDrive";
 import { log } from "./log";
 import type { KeyValueStorage, Store } from "./Store";
 
 const CHECKPOINT_KEY = "gym-tracker-drive-sync";
 const SYNC_DELAY_MS = 1500;
+const SUPERSEDED_BACKUP_GRACE_MS = 5 * 60_000;
 export const DRIVE_POLL_MS = 30_000;
 
 export type DriveStatus =
@@ -26,15 +27,20 @@ interface Session {
 
 interface Checkpoint {
   id: string;
-  revision: string;
+  roots: string[];
   data: DriveData;
 }
 
 interface ConflictReview {
   id: number;
-  file: DriveBackup;
+  heads: string[];
   local: DriveData;
   choices: Map<string, SyncSide>;
+}
+
+interface MergedBase {
+  data: DriveData;
+  unresolved?: ReadonlySet<string>;
 }
 
 /** Pulls the latest Drive backup before reconciling or uploading local changes. */
@@ -110,9 +116,14 @@ export class GoogleDriveSync {
       if (this.session !== session) return;
       if (error instanceof DriveRequestError && error.status === 401) {
         this.endSession("expired");
+      } else if (error instanceof DriveRequestError && error.status === 404) {
+        this.queued = true;
       } else {
         log.warn("Google Drive sync failed", error);
-        this.setStatus({ kind: "error", message: "Couldn't sync with Google Drive. Your data is still on this device." });
+        this.setStatus({
+          kind: "error",
+          message: "Couldn't sync with Google Drive. Your data is still on this device.",
+        });
       }
     } finally {
       if (this.working === session) {
@@ -126,38 +137,37 @@ export class GoogleDriveSync {
   }
 
   private async reconcile(session: Session): Promise<void> {
-    const file = await session.drive.findBackup();
-    const checkpoint = file && this.checkpoint?.id === file.id ? this.checkpoint : undefined;
-    let online: DriveData | undefined;
-    if (file) {
-      online = checkpoint?.revision === file.headRevisionId
-        ? checkpoint.data
-        : readDriveData(await session.drive.downloadBackup(file));
-    }
+    const backups = await session.drive.listBackups();
     if (this.session !== session) return;
-
     const local = structuredClone(driveData(this.store.data));
-    if (!sameBackup(this.review?.file ?? null, file) || !sameData(this.review?.local, local)) this.review = undefined;
+    const heads = backupHeads(backups);
+    const headIds = heads.map(({ id }) => id);
+    if (!sameData(this.review?.heads, headIds) || !sameData(this.review?.local, local)) this.review = undefined;
     const choices = this.review?.choices ?? new Map<string, SyncSide>();
-    const merged = online
-      ? mergeDriveData(checkpoint?.data, online, local, this.store.hasLocalData, choices)
-      : { data: local, conflicts: [] };
-    if (file && merged.conflicts.length) {
-      this.review ??= { id: this.nextReviewId++, file, local, choices };
+    const merged = await this.mergeBackups(session.drive, backups, heads, local, choices);
+    if (this.session !== session) return;
+    if (!sameData(local, driveData(this.store.data))) {
+      this.queued = true;
+      return;
+    }
+    if (merged.conflicts.length) {
+      this.review ??= { id: this.nextReviewId++, heads: headIds, local, choices };
       this.setStatus({ kind: "conflict", reviewId: this.review.id, conflicts: merged.conflicts });
       return;
     }
     const needsApply = !sameData(local, merged.data);
-    const needsUpload = !online || !sameData(online, merged.data);
+    const needsUpload = heads.length !== 1 || !sameData(merged.online, merged.data);
     if (needsApply && !this.canApply()) {
       this.setStatus({ kind: "waiting" });
       return;
     }
     if (needsApply || needsUpload) {
+      const startedAt = Date.now();
       // If a different device uploaded during the pull, reconcile its changes before publishing ours.
-      const latest = await session.drive.findBackup();
+      const latest = backupHeads(await session.drive.listBackups()).map(({ id }) => id);
       if (this.session !== session) return;
-      if (!sameBackup(file, latest) || !sameData(local, driveData(this.store.data))) {
+      if (Date.now() - startedAt > DRIVE_REQUEST_TIMEOUT_MS
+        || !sameData(headIds, latest) || !sameData(local, driveData(this.store.data))) {
         this.queued = true;
         return;
       }
@@ -167,15 +177,120 @@ export class GoogleDriveSync {
       }
     }
     if (needsApply) this.apply(merged.data);
-    let saved = file;
+    let saved = heads[0];
     if (needsUpload) {
-      const json = JSON.stringify(merged.data);
-      saved = file ? await session.drive.updateBackup(file, json) : await session.drive.createBackup(json);
+      // Persist generated starter IDs before using them as the base for later offline edits.
+      if (!this.store.hasLocalData) this.persist(this.store.data);
+      // Each upload has its own file so simultaneous uploads cannot replace one another.
+      saved = await session.drive.createBackup(JSON.stringify(merged.data), heads);
     }
     if (this.session !== session || !saved) return;
     this.review = undefined;
     this.saveCheckpoint(saved, merged.data);
     this.setStatus({ kind: "synced", at: Date.now() });
+    if (needsUpload) {
+      // The immediate parents are needed to merge overlapping uploads.
+      await this.removeOlderBackups(session, backups, headIds, saved.createdAt);
+    }
+  }
+
+  private async mergeBackups(
+    drive: GoogleDrive,
+    backups: DriveBackup[],
+    heads: DriveBackup[],
+    local: DriveData,
+    choices: ReadonlyMap<string, SyncSide>,
+  ): Promise<{ data: DriveData; online?: DriveData; conflicts: SyncConflict[] }> {
+    if (!heads.length) return { data: local, conflicts: [] };
+    const catalog = new Map(backups.map((item) => [item.id, item]));
+    const checkpoint = this.checkpoint;
+    const family = (id: string): Set<string> => ancestors(id, catalog);
+    const primary = heads.find((head) => head.id === checkpoint?.id)
+      ?? heads.find((head) => checkpoint && family(head.id).has(checkpoint.id))
+      ?? heads.find((head) => checkpoint && head.roots.some((id) => checkpoint.roots.includes(id)))
+      ?? heads[0]!;
+    const snapshots = new Map<string, DriveData>();
+    if (checkpoint) snapshots.set(checkpoint.id, checkpoint.data);
+    const read = async (id: string): Promise<DriveData> => {
+      const known = snapshots.get(id);
+      if (known) return known;
+      const item = catalog.get(id);
+      if (!item) throw new Error("Google Drive backup was missing.");
+      const data = readDriveData(await drive.downloadBackup(item));
+      snapshots.set(id, data);
+      return data;
+    };
+    const merge = (
+      head: DriveBackup, base: MergedBase | undefined, online: DriveData, here: DriveData, used: boolean,
+    ) => {
+      const prefix = `${head.id}/`;
+      const scoped = new Map([...choices].filter(([key]) => key.startsWith(prefix))
+        .map(([key, side]) => [key.slice(prefix.length), side]));
+      const result = mergeDriveData(base?.data, online, here, used, scoped, base?.unresolved);
+      const conflicts = result.conflicts.map((conflict) => ({ ...conflict, key: prefix + conflict.key }));
+      return { ...result, conflicts };
+    };
+
+    const sharedBase = async (left: Set<string>, right: Set<string>): Promise<MergedBase | undefined> => {
+      const shared = [...right].filter((id) => left.has(id) && (catalog.has(id) || snapshots.has(id)));
+      const older = new Set(shared.flatMap((id) => [...family(id)].slice(1)));
+      const latestShared = shared.filter((id) => !older.has(id)).sort();
+      let combined: MergedBase | undefined;
+      const included = new Set<string>();
+      // Overlapping merges can share several latest parents, so combine them before comparing edits.
+      for (const id of latestShared) {
+        const data = await read(id);
+        const related = family(id);
+        if (combined) {
+          const earlier = await sharedBase(included, related);
+          const result = mergeDriveData(earlier?.data, data, combined.data, true, new Map(), earlier?.unresolved);
+          combined = {
+            data: result.data,
+            unresolved: new Set([...(combined.unresolved ?? []), ...result.conflicts.map((conflict) => conflict.key)]),
+          };
+        } else {
+          combined = { data };
+        }
+        for (const ancestor of related) included.add(ancestor);
+      }
+      return combined;
+    };
+
+    const online = await read(primary.id);
+    const base = checkpoint && primary.roots.some((id) => checkpoint.roots.includes(id)) ? checkpoint : undefined;
+    let result = merge(primary, base, online, local, this.store.hasLocalData);
+    const included = family(primary.id);
+    for (const head of heads) {
+      if (result.conflicts.length) break;
+      if (head === primary) continue;
+      const related = family(head.id);
+      result = merge(head, await sharedBase(included, related), await read(head.id), result.data, true);
+      for (const id of related) included.add(id);
+    }
+    return { ...result, online };
+  }
+
+  private async removeOlderBackups(
+    session: Session, backups: DriveBackup[], keep: readonly string[], latestCreatedAt: number,
+  ): Promise<void> {
+    // Another device can still be uploading from a recently superseded backup.
+    const takeBefore = latestCreatedAt - SUPERSEDED_BACKUP_GRACE_MS;
+    const superseded = new Set(backups
+      .filter(({ createdAt }) => createdAt <= takeBefore)
+      .flatMap(({ parents }) => parents));
+    const older = backups.filter(({ id }) => superseded.has(id) && !keep.includes(id));
+    const remaining = new Set(backups.map(({ id }) => id));
+    try {
+      while (this.session === session) {
+        // Removing ancestors first keeps remaining old files from looking like independent backups after a failure.
+        const item = older.find(({ id, parents }) => remaining.has(id) && parents.every((id) => !remaining.has(id)));
+        if (!item) break;
+        await session.drive.deleteBackup(item);
+        remaining.delete(item.id);
+      }
+    } catch (error) {
+      if (this.session === session) log.warn("Couldn't remove an older Google Drive backup", error);
+    }
   }
 
   private apply(data: DriveData): void {
@@ -192,11 +307,15 @@ export class GoogleDriveSync {
       convertData(workoutOnly, next.settings.unit);
       next.activeWorkout = workoutOnly.activeWorkout;
     }
+    this.persist(next);
+    this.onApply();
+  }
+
+  private persist(data: AppData): void {
     this.applying = true;
     try {
-      this.store.data = next;
+      this.store.data = data;
       this.store.save();
-      this.onApply();
     } finally {
       this.applying = false;
     }
@@ -227,7 +346,7 @@ export class GoogleDriveSync {
       const raw = this.storage.getItem(CHECKPOINT_KEY);
       if (!raw) return undefined;
       const value = JSON.parse(raw) as Checkpoint;
-      if (typeof value.id !== "string" || typeof value.revision !== "string") return undefined;
+      if (typeof value.id !== "string" || !stringIds(value.roots) || !value.roots.length) return undefined;
       return { ...value, data: validateDriveData(value.data) };
     } catch (error) {
       log.warn("Couldn't read the last Google Drive sync", error);
@@ -236,8 +355,8 @@ export class GoogleDriveSync {
   }
 
   private saveCheckpoint(file: DriveBackup, data: DriveData): void {
-    if (this.checkpoint?.id === file.id && this.checkpoint.revision === file.headRevisionId) return;
-    this.checkpoint = { id: file.id, revision: file.headRevisionId, data };
+    if (this.checkpoint?.id === file.id) return;
+    this.checkpoint = { id: file.id, roots: file.roots, data };
     if (!this.store.lastSaveSucceeded) return;
     try {
       this.storage.setItem(CHECKPOINT_KEY, JSON.stringify(this.checkpoint));
@@ -247,8 +366,19 @@ export class GoogleDriveSync {
   }
 }
 
-function sameBackup(left: DriveBackup | null, right: DriveBackup | null): boolean {
-  return left?.id === right?.id && left?.headRevisionId === right?.headRevisionId;
+function backupHeads(backups: DriveBackup[]): DriveBackup[] {
+  const superseded = new Set(backups.flatMap(({ parents }) => parents));
+  const heads = backups.filter(({ id }) => !superseded.has(id)).sort((a, b) => a.id < b.id ? -1 : 1);
+  if (backups.length && !heads.length) throw new Error("Google Drive has no current backup.");
+  return heads;
+}
+
+function ancestors(id: string, catalog: ReadonlyMap<string, DriveBackup>): Set<string> {
+  const known = new Set([id]);
+  for (const item of known) {
+    for (const parent of catalog.get(item)?.parents ?? []) known.add(parent);
+  }
+  return known;
 }
 
 function readDriveData(json: string): DriveData {
@@ -273,7 +403,6 @@ function validateDriveData(raw: AppData): DriveData {
         && Array.isArray(exercise.sets) && exercise.sets.every((set) => set && Number.isFinite(set.weight))))) {
     throw new Error("Invalid Google Drive backup.");
   }
-  if (raw.defaultPlanId === null) data.defaultPlanId = null;
   return driveData(data);
 }
 

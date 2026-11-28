@@ -92,6 +92,6 @@ export function withDefaults(data: Partial<AppData>): AppData {
     settings,
     exercises,
     plans,
-    defaultPlanId: data.defaultPlanId ?? plans[0]?.id ?? null,
+    defaultPlanId: data.defaultPlanId === undefined ? plans[0]?.id ?? null : data.defaultPlanId,
   };
 }

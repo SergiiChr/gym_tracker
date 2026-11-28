@@ -36,7 +36,9 @@ const app = new App(store, router, drive);
 
 function canApplyDriveData(): boolean {
   const path = location.hash.slice(1) || "/";
-  return ["/", "/settings/backup", "/history", "/plans", "/exercises"].includes(path)
+  const readsData = ["/", "/settings/backup", "/history", "/plans", "/exercises"].includes(path)
+    || /^\/(?:finished|history)\/[^/]+$/.test(path);
+  return readsData
     && !document.querySelector("dialog[open]");
 }
 

@@ -59,6 +59,7 @@ Use Settings → Backup & restore to export or import a JSON backup or connect G
 ## Google Drive sync
 
 Gym Tracker reads the latest Google Drive backup before uploading changes.
+Overlapping uploads are kept separately until they can be combined.
 Finished workouts from both devices are kept, and unfinished workouts stay on the device where they started.
 If both devices change the same plan or exercise, Backup & restore shows the Online and Local versions.
 On first connection, a device with existing data combines finished workouts.

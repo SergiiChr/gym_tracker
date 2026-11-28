@@ -1,5 +1,5 @@
 import type { AppData, Exercise, Plan, Settings, WorkoutLog } from "./types";
-import { convertData, formatWeight } from "./units";
+import { convertData, convertWeight, formatWeight, STEP_OPTIONS } from "./units";
 
 export type SyncSide = "Online" | "Local";
 
@@ -29,6 +29,9 @@ export function sameData(a: unknown, b: unknown): boolean {
 }
 
 type Identify<T> = (value: T) => string;
+type Describe<T> = (value: T, side: SyncSide) => string;
+type Changes = { online: boolean; local: boolean };
+type Library = Pick<DriveData, "settings" | "plans" | "exercises" | "defaultPlanId">;
 
 export function mergeDriveData(
   base: DriveData | undefined,
@@ -36,16 +39,24 @@ export function mergeDriveData(
   local: DriveData,
   localWasUsed: boolean,
   choices: ReadonlyMap<string, SyncSide>,
+  unresolved?: ReadonlySet<string>,
 ): { data: DriveData; conflicts: SyncConflict[] } {
   if (!localWasUsed) return { data: online, conflicts: [] };
 
   const conflicts: SyncConflict[] = [];
-  function choose<T>(key: string, name: string, before: T, remote: T, here: T, describe: Identify<T>): T {
+  function choose<T>(
+    key: string, name: string, before: T, remote: T, here: T, describe: Describe<T>, changes?: Changes,
+  ): T {
     if (sameData(remote, here)) return here;
-    if (sameData(before, here)) return remote;
-    if (sameData(before, remote)) return here;
+    if (!unresolved?.has(key)) {
+      const changedOnline = changes?.online ?? !sameData(before, remote);
+      const changedLocal = changes?.local ?? !sameData(before, here);
+      if (!changedOnline && !changedLocal) return before;
+      if (!changedLocal) return remote;
+      if (!changedOnline) return here;
+    }
     const side = choices.get(key);
-    if (!side) conflicts.push({ key, name, online: describe(remote), local: describe(here) });
+    if (!side) conflicts.push({ key, name, online: describe(remote, "Online"), local: describe(here, "Local") });
     return side === "Online" ? remote : here;
   }
 
@@ -55,8 +66,8 @@ export function mergeDriveData(
     remote: T[],
     here: T[],
     label: Identify<T>,
-    describe: Identify<T>,
-    sortNewestFirst = false,
+    describe: Describe<T>,
+    options?: { ignoreOrder?: boolean; changes?: (id: string) => Changes },
   ): T[] {
     const prior = new Map(before.map((item) => [item.id, item]));
     const onlineById = new Map(remote.map((item) => [item.id, item]));
@@ -64,7 +75,7 @@ export function mergeDriveData(
     const common = (items: T[]): string[] => items
       .filter(({ id }) => prior.has(id) && onlineById.has(id) && localById.has(id))
       .map(({ id }) => id);
-    const order = sortNewestFirst ? common(here) : choose(
+    const order = options?.ignoreOrder ? common(here) : choose(
       name + "-order", `${name} order`, common(before), common(remote), common(here),
       (ids) => ids.map((id) => label(localById.get(id)!)).join(", "),
     );
@@ -75,45 +86,49 @@ export function mergeDriveData(
       const onDevice = localById.get(id);
       const title = label((original ?? onDevice ?? onDrive)!);
       const result = choose(`${name}-${id}`, `${name} · ${title}`, original, onDrive, onDevice,
-        (item) => item ? describe(item) : "Deleted");
+        (item, side) => item ? describe(item, side) : "Deleted", options?.changes?.(id));
       return result ? [result] : [];
     });
   }
 
-  const library = ({ settings, plans, exercises, defaultPlanId }: DriveData) => ({
+  const library = ({ settings, plans, exercises, defaultPlanId }: DriveData): Library => ({
     settings, plans, exercises, defaultPlanId,
   });
+  const onlineLibrary = library(online);
+  const localLibrary = library(local);
   const firstLibrary = base ? undefined : choose(
-    "library", "Plan library and settings", undefined, library(online), library(local),
-    (version) => version ? [version.plans.map((plan) => plan.name).join(", ") || "No plans",
-      `${version.exercises.length} exercises`, describeSettings(version.settings)].join(" · ") : "",
+    "library", "Plan library and settings", undefined, onlineLibrary, localLibrary,
+    (version) => version ? describeLibrary(version, version === onlineLibrary ? localLibrary : onlineLibrary) : "",
   );
   const settings = base
     ? choose("settings", "Settings", base.settings, online.settings, local.settings, describeSettings)
     : firstLibrary!.settings;
-  const normalize = (data: DriveData): DriveData => {
-    if (data.settings.unit === settings.unit) return data;
-    const converted = structuredClone(data);
-    convertData(converted, settings.unit);
-    return converted;
-  };
-  const remote = normalize(online);
-  const here = normalize(local);
-  const before = base && normalize(base);
+  const onlineBase = base && convertUnits(base, online.settings.unit);
+  const localBase = base && convertUnits(base, local.settings.unit);
+  const remote = convertUnits(online, settings.unit, onlineBase);
+  const here = convertUnits(local, settings.unit, localBase);
+  const before = base && convertUnits(base, settings.unit);
   const exercises = before ? mergeItems(
     "Exercise", before.exercises, remote.exercises, here.exercises, (exercise) => exercise.name,
-    (exercise) => describeExercise(exercise, settings.unit),
+    (exercise) => describeExercise(exercise, settings.unit), {
+      changes: itemChanges(onlineBase!.exercises, online.exercises, localBase!.exercises, local.exercises),
+    },
   ) : firstLibrary!.exercises;
   const plans = before ? mergeItems(
     "Plan", before.plans, remote.plans, here.plans, (plan) => plan.name,
-    (plan) => describePlan(plan, [...here.exercises, ...remote.exercises]),
+    (plan, side) => describePlan(plan, side === "Online" ? remote : here, [...remote.exercises, ...here.exercises]),
   ) : firstLibrary!.plans;
   const defaultPlanId = before ? choose(
     "default-plan", "Default plan", before.defaultPlanId, remote.defaultPlanId, here.defaultPlanId,
     (id) => [...here.plans, ...remote.plans].find((plan) => plan.id === id)?.name ?? "None",
   ) : firstLibrary!.defaultPlanId;
   const history = mergeItems("Workout", before?.history ?? [], remote.history, here.history,
-    (workout) => workout.dayName, describeWorkout, true)
+    (workout) => workout.dayName, describeWorkout, {
+      ignoreOrder: true,
+      changes: onlineBase && localBase
+        ? itemChanges(onlineBase.history, online.history, localBase.history, local.history)
+        : undefined,
+    })
     .sort((a, b) => (b.finishedAt ?? b.startedAt) - (a.finishedAt ?? a.startedAt) || a.id.localeCompare(b.id));
   const exerciseIds = new Set(exercises.map((exercise) => exercise.id));
   const validPlans = plans.map((plan) => ({
@@ -138,29 +153,92 @@ export function mergeDriveData(
   };
 }
 
-function describeWorkout(workout: WorkoutLog): string {
-  return `${workout.planName} · ${new Date(workout.startedAt).toLocaleDateString()} · ${workout.exercises.length} exercises`;
+function convertUnits(data: DriveData, unit: Settings["unit"], base?: DriveData): DriveData {
+  if (data.settings.unit === unit) return data;
+  const converted = structuredClone(data);
+  convertData(converted, unit);
+  if (!base) return converted;
+  const previous = new Map(base.exercises.map((exercise) => [exercise.id, exercise.increment?.step]));
+  for (const [i, exercise] of data.exercises.entries()) {
+    const step = exercise.increment?.step;
+    const rule = converted.exercises[i]?.increment;
+    if (step === undefined || !rule || step === previous.get(exercise.id)) continue;
+    const weight = convertWeight(step, data.settings.unit, unit);
+    rule.step = STEP_OPTIONS[unit].reduce((best, option) =>
+      Math.abs(option - weight) < Math.abs(best - weight) ? option : best);
+  }
+  return converted;
 }
 
-function describePlan(plan: Plan, exercises: Exercise[]): string {
-  const names = new Map(exercises.map((exercise) => [exercise.id, exercise.name]));
+function itemChanges<T extends { id: string }>(beforeOnline: T[], online: T[], beforeLocal: T[], local: T[]) {
+  const index = (items: T[]) => new Map(items.map((item) => [item.id, item]));
+  const originalOnline = index(beforeOnline);
+  const originalLocal = index(beforeLocal);
+  const onDrive = index(online);
+  const onDevice = index(local);
+  return (id: string): Changes => ({
+    online: !sameData(originalOnline.get(id), onDrive.get(id)),
+    local: !sameData(originalLocal.get(id), onDevice.get(id)),
+  });
+}
+
+function describeLibrary(library: Library, other: Library): string {
+  const planNames = library.plans.map((plan) => plan.name).join(", ") || "No plans";
+  const defaultPlan = library.plans.find(({ id }) => id === library.defaultPlanId)?.name ?? "None";
+  const otherPlans = new Map(other.plans.map((plan) => [plan.name, describePlan(plan, other)]));
+  const otherExercises = new Map(other.exercises.map((exercise) =>
+    [exercise.name, describeExercise(exercise, other.settings.unit)]));
+  const plans = library.plans.map((plan) => describePlan(plan, library))
+    .filter((description, i) => description !== otherPlans.get(library.plans[i]!.name));
+  const exercises = library.exercises.map((exercise) => describeExercise(exercise, library.settings.unit))
+    .filter((description, i) => description !== otherExercises.get(library.exercises[i]!.name));
+  return [planNames, `Default plan (${defaultPlan})`, `${library.exercises.length} exercises`,
+    describeSettings(library.settings), ...plans, ...exercises].join(" · ");
+}
+
+function describeWorkout(workout: WorkoutLog): string {
+  const date = new Date(workout.startedAt).toLocaleDateString();
+  return `${workout.planName} · ${date} · ${workout.exercises.length} exercises`;
+}
+
+function describePlan(
+  plan: Plan, library: Pick<Library, "exercises" | "settings">, compared = library.exercises,
+): string {
+  const exercises = new Map(library.exercises.map((exercise) => [exercise.id, exercise]));
+  const idsByName = new Map<string, Set<string>>();
+  for (const { id, name } of compared) {
+    const ids = idsByName.get(name) ?? new Set<string>();
+    ids.add(id);
+    idsByName.set(name, ids);
+  }
+  const exerciseLabel = (id: string): string => {
+    const exercise = exercises.get(id);
+    if (!exercise) return "";
+    return (idsByName.get(exercise.name)?.size ?? 0) > 1
+      ? `${exercise.name} (${describeSets(exercise, plan.mode, library.settings.unit)})`
+      : exercise.name;
+  };
   const days = plan.days.map(({ name, slots }) => {
-    const list = slots.map((slot) => slot.map((id) => names.get(id)).join(" / ")).join(", ");
+    const list = slots.map((slot) => slot.map(exerciseLabel).join(" / ")).join(", ");
     return list ? `${name} (${list})` : name;
   });
   return [plan.name, plan.mode === "fixed" ? "Same weight" : "Weight per set", ...days].join(" · ");
 }
 
 function describeExercise(exercise: Exercise, unit: Settings["unit"]): string {
-  const sets = (mode: Plan["mode"]): string => exercise.schemes[mode].map(({ reps, maxReps, weight }) => {
+  return [
+    exercise.name, exercise.bodyweight ? "Bodyweight" : "Weighted", `${exercise.restSec} sec rest`,
+    `Same weight (${describeSets(exercise, "fixed", unit)})`,
+    `Weight per set (${describeSets(exercise, "perSet", unit)})`,
+    describeIncrement(exercise.increment, unit), exercise.incrementLastSetOnly ? "Last set only" : "All sets",
+  ].join(" · ");
+}
+
+function describeSets(exercise: Exercise, mode: Plan["mode"], unit: Settings["unit"]): string {
+  return exercise.schemes[mode].map(({ reps, maxReps, weight }) => {
     const range = maxReps === undefined ? reps : `${reps}–${maxReps}`;
     return `${range} reps at ${formatWeight(weight)} ${unit}`;
   }).join(", ") || "No sets";
-  return [
-    exercise.name, exercise.bodyweight ? "Bodyweight" : "Weighted", `${exercise.restSec} sec rest`,
-    `Same weight (${sets("fixed")})`, `Weight per set (${sets("perSet")})`,
-    describeIncrement(exercise.increment, unit), exercise.incrementLastSetOnly ? "Last set only" : "All sets",
-  ].join(" · ");
 }
 
 function describeSettings(settings: Settings): string {
@@ -170,6 +248,6 @@ function describeSettings(settings: Settings): string {
 
 function describeIncrement(rule: Exercise["increment"], unit: Settings["unit"]): string {
   if (!rule) return "Use default auto-increment";
-  const step = `${formatWeight(rule.step)} ${unit} step`;
-  return rule.enabled ? `${step} at ${rule.targetReps} reps` : `${step} · Auto-increment off`;
+  const ruleText = `${formatWeight(rule.step)} ${unit} step at ${rule.targetReps} reps`;
+  return rule.enabled ? ruleText : `${ruleText} · Auto-increment off`;
 }
