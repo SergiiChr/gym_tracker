@@ -28,14 +28,14 @@ export class DayScreenSteps {
     document.body.replaceChildren(this.root);
   }
 
-  openDay(expectedExercises: string[]): void {
-    this.show(DAY_PATH);
+  async openDay(expectedExercises: string[]): Promise<void> {
+    await this.show(DAY_PATH);
     const titles = [...this.root.querySelectorAll('[title^="Edit sets"] .row-title')].map((title) => title.textContent);
     expect(titles, "exercises listed in the day").toEqual(expectedExercises);
   }
 
-  goBackToPlan(): void {
-    this.show(PLAN_PATH);
+  async goBackToPlan(): Promise<void> {
+    await this.show(PLAN_PATH);
     expect(this.root.querySelector(".nav-title")?.textContent, "the screen after going back").toBe("Plan");
   }
 
@@ -43,8 +43,10 @@ export class DayScreenSteps {
     expect(new Store(this.storage).plan("plan")?.days[0]?.slots, "day A's saved slots").toEqual(slots);
   }
 
-  private show(path: string): void {
-    location.hash = path;
-    this.router.render();
+  /** Changes the address and waits for the router to show its screen, as it does when the user follows a link. */
+  private async show(path: string): Promise<void> {
+    const shown = new Promise((resolve) => window.addEventListener("hashchange", resolve, { once: true }));
+    this.router.go(path);
+    await shown;
   }
 }
